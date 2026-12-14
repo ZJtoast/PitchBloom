@@ -3,7 +3,7 @@ const {app,protocol,session,screen,BrowserWindow,dialog,shell,net,Menu}=require(
 const fs=require('node:fs')
 const path=require('node:path')
 const {Engine,install,pythonIn}=require('./engine.cjs')
-const {locations,scan,verify,download}=require('./models.cjs')
+const {locations,scan,verify,download,clearCache}=require('./models.cjs')
 const {audioResponse,recording,localTakes,changeLocal}=require('./audio.cjs')
 
 const origin='pitchbloom://studio/'
@@ -24,7 +24,7 @@ let config={}
 try{config=JSON.parse(fs.readFileSync(configFile,'utf8'))}catch{}
 const home=process.env.PITCHBLOOM_HOME ||
   (fs.existsSync(pythonIn(base))?base:config.home&&fs.existsSync(pythonIn(config.home))?config.home:path.join(local,'engine-0.2'))
-const state={busy:false,ready:false,env:false,items:[],message:'',error:''}
+const state={busy:false,downloading:false,ready:false,env:false,items:[],message:'',error:'',activeName:'',activeSource:'',speed:0}
 let rows=[],engine,win,abort,closing=false
 function saveConfig(){
   fs.mkdirSync(store,{recursive:true})
@@ -59,22 +59,51 @@ function start(action){
   state.busy=true;state.error=''
   Promise.resolve().then(action).catch(e=>{
     state.error=e.name==='AbortError'?'下载已暂停，可继续下载':e.message
-  }).finally(()=>{state.busy=false;state.message='';abort=null})
+  }).finally(()=>{state.busy=false;state.downloading=false;state.activeName='';state.activeSource='';state.speed=0;state.message='';abort=null})
 }
 function report(){
   const groups={}
+  let totalBytes=0,doneBytes=0,cacheBytes=0
   for(const r of rows){
-    const item=groups[r.name]??={name:r.name,missing:0,invalid:false,checking:false}
+    const item=groups[r.name]??={name:r.name,total:0,done:0,missing:0,cacheBytes:0,invalid:false,checking:false,active:state.activeName===r.name,
+      source:config.sources?.[r.name]||'auto',sources:(r.sources||[]).map(s=>({id:s.id,label:s.label}))}
+    item.total+=r.bytes
+    item.done+=r.state==='ok'?r.bytes:(r.done||0)
     if(r.state==='invalid'||r.state==='missing')item.missing+=r.bytes
+    if(r.state!=='ok')item.cacheBytes+=r.cacheBytes||0
     if(r.state==='invalid')item.invalid=true
     if(r.state==='check')item.checking=true
+    totalBytes+=r.bytes
+    doneBytes+=r.state==='ok'?r.bytes:(r.done||0)
+    if(r.state!=='ok')cacheBytes+=r.cacheBytes||0
   }
-  return {...state,items:Object.values(groups)}
+  return {...state,totalBytes,doneBytes,cacheBytes,items:Object.values(groups)}
 }
-async function setup(action){
+async function setup(action,data={}){
   if(action==='status')return report()
   if(action==='pause'){abort?.abort();return {}}
+  if(action==='source'){
+    if(state.downloading)throw Error('请先暂停下载再切换链接')
+    config.sources??={}
+    if(data.name==='*'){
+      for(const r of rows){
+        const list=r.sources||[]
+        if(data.source==='auto')config.sources[r.name]='auto'
+        else if(data.source==='mirror'&&list.length>1)config.sources[r.name]=list[0].id
+        else if(data.source==='origin'&&list.length>1)config.sources[r.name]=list[list.length-1].id
+      }
+    }else if(data.name){
+      config.sources[data.name]=String(data.source||'auto')
+    }
+    saveConfig()
+    return report()
+  }
   if(state.busy||state.ready)throw Error('请稍候')
+  if(action==='clear-cache'){
+    clearCache(rows,data.name||'')
+    state.error=''
+    return report()
+  }
   if(action==='python'){
     await shell.openExternal('https://www.python.org/downloads/windows/')
     return {}
@@ -98,13 +127,36 @@ async function setup(action){
   })
   else if(action==='download')start(async()=>{
     abort=new AbortController()
+    state.downloading=true
     for(const row of rows.filter(r=>r.state!=='ok')){
+      state.activeName=row.name
+      state.activeSource=''
+      state.speed=0
       state.message='正在连接 '+row.name
+      let lastTime=Date.now(),lastBytes=row.done||0
+      const choice=config.sources?.[row.name]||'auto'
       await download(row,(url,opt)=>net.fetch(url,opt),done=>{
-        state.message=row.name+'  '+Math.floor(100*done/row.bytes)+'%'
-      },abort.signal)
+        row.done=done
+        row.cacheBytes=done
+        const now=Date.now(),dt=(now-lastTime)/1000
+        if(dt>=0.4){
+          state.speed=Math.max(0,(done-lastBytes)/dt)
+          lastTime=now;lastBytes=done
+        }
+        const pct=Math.min(100,Math.floor(100*done/row.bytes))
+        state.message='正在下载 '+row.name+(state.activeSource?'（'+state.activeSource+'）':'')+'  '+pct+'%'
+      },abort.signal,choice,src=>{
+        state.activeSource=src.label
+        state.message='正在连接 '+row.name+'（'+src.label+'）'
+      })
       row.state='ok'
+      row.done=row.bytes
+      row.cacheBytes=0
     }
+    state.downloading=false
+    state.activeName=''
+    state.activeSource=''
+    state.speed=0
     await check()
   })
   else throw Error('未知操作')
@@ -112,7 +164,7 @@ async function setup(action){
 }
 
 async function api(action,data){
-  if(action.startsWith('setup-'))return setup(action.slice(6))
+  if(action.startsWith('setup-'))return setup(action.slice(6),data)
   if(!state.ready||closing)throw Error('请先安装并校验模型')
   if(action==='list')return (await engine.call('list')).concat(localTakes(wavDir))
   if(data.plain)return changeLocal(wavDir,action,data)

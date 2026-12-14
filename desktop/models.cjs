@@ -20,6 +20,41 @@ async function digest(file){
   return hash.digest('hex')
 }
 
+function sourcesFor(url){
+  if(url.startsWith('https://huggingface.co/')){
+    return [
+      {id:'hf-mirror',label:'hf-mirror 镜像',url:url.replace('https://huggingface.co/','https://hf-mirror.com/')},
+      {id:'huggingface',label:'HuggingFace 官方',url}
+    ]
+  }
+  if(url.startsWith('https://github.com/')||url.startsWith('https://raw.githubusercontent.com/')){
+    return [
+      {id:'gh-proxy',label:'gh-proxy 镜像',url:'https://gh-proxy.com/'+url},
+      {id:'ghfast',label:'ghfast 镜像',url:'https://ghfast.top/'+url},
+      {id:'github',label:'GitHub 官方',url}
+    ]
+  }
+  if(url.startsWith('https://dl.fbaipublicfiles.com/'))return [{id:'meta',label:'Meta 官方',url}]
+  if(url.startsWith('https://download.pytorch.org/'))return [{id:'pytorch',label:'PyTorch 官方',url}]
+  return [{id:'origin',label:'默认链接',url}]
+}
+
+function partialBytes(file){
+  let total=0
+  const dir=path.dirname(file),base=path.basename(file)
+  const p=fs.statSync(file+'.part',{throwIfNoEntry:false})
+  if(p?.isFile())total+=p.size
+  try{
+    for(const name of fs.readdirSync(dir)){
+      if(name.startsWith(base+'.part.invalid-')||name.startsWith(base+'.backup-')){
+        const s=fs.statSync(path.join(dir,name),{throwIfNoEntry:false})
+        if(s?.isFile())total+=s.size
+      }
+    }
+  }catch{}
+  return total
+}
+
 function scan(roots,files=manifest){
   // A model and its tokenizer/configuration must come from one folder.
   const groups=new Map()
@@ -35,11 +70,44 @@ function scan(roots,files=manifest){
     for(const f of group){
       const file=path.join(root,f.file)
       const stat=fs.statSync(file,{throwIfNoEntry:false})
+      const part=fs.statSync(file+'.part',{throwIfNoEntry:false})
       rows.push({...f,path:file,stamp:stat?[stat.size,stat.mtimeMs,stat.ctimeMs].join(':'):'',
+        done:stat?.isFile()&&stat.size===f.bytes?f.bytes:part?.isFile()?Math.min(part.size,f.bytes):0,
+        cacheBytes:partialBytes(file),
+        sources:sourcesFor(f.url),
         state:!stat?'missing':stat.isFile()&&stat.size===f.bytes?'check':'invalid'})
     }
   }
   return rows
+}
+
+function clearCache(rows,name){
+  let removed=0
+  for(const row of rows){
+    if(name&&row.name!==name)continue
+    const dir=path.dirname(row.path),base=path.basename(row.path)
+    const files=[row.path+'.part']
+    if(row.state==='invalid')files.push(row.path)
+    try{
+      for(const entry of fs.readdirSync(dir)){
+        if(entry.startsWith(base+'.part.invalid-')||entry.startsWith(base+'.backup-'))
+          files.push(path.join(dir,entry))
+      }
+    }catch{}
+    for(const target of files){
+      const s=fs.statSync(target,{throwIfNoEntry:false})
+      if(s?.isFile()){
+        fs.rmSync(target,{force:true})
+        removed+=s.size
+      }
+    }
+    if(row.state!=='ok'){
+      row.done=0
+      row.cacheBytes=partialBytes(row.path)
+      if(row.state==='invalid'&&!fs.existsSync(row.path))row.state='missing'
+    }
+  }
+  return removed
 }
 
 async function verify(rows,cache,onProgress=()=>{}){
@@ -48,26 +116,20 @@ async function verify(rows,cache,onProgress=()=>{}){
     const key=row.stamp+':'+row.sha256
     if(cache[row.path]!==key){
       onProgress(row)
-      if(await digest(row.path)!==row.sha256){row.state='invalid';continue}
+      if(await digest(row.path)!==row.sha256){row.state='invalid';row.done=0;continue}
       cache[row.path]=key
     }
     row.state='ok'
+    row.done=row.bytes
   }
   return rows
 }
 
-function mirrorUrls(url){
-  const list=[]
-  if(url.startsWith('https://huggingface.co/')){
-    list.push(url.replace('https://huggingface.co/','https://hf-mirror.com/'))
-    list.push(url)
-  }else if(url.startsWith('https://github.com/')){
-    list.push(url)
-    list.push('https://gh-proxy.com/'+url)
-  }else{
-    list.push(url)
-  }
-  return list
+function pickSources(url,choice){
+  const list=sourcesFor(url)
+  if(!choice||choice==='auto')return list
+  const hit=list.find(s=>s.id===choice)
+  return hit?[hit]:list
 }
 
 async function downloadFrom(row,url,get,progress,signal){
@@ -78,9 +140,10 @@ async function downloadFrom(row,url,get,progress,signal){
   const response=await get(url,{headers:start?{Range:'bytes='+start+'-'}:{},signal})
   if(!response.ok)throw Error(row.name+' 下载失败（HTTP '+response.status+'）')
   if(response.status===206){
-    if(!response.headers.get('content-range')?.startsWith('bytes '+start+'-'))throw Error('下载进度不匹配，请重试')
+    if(!response.headers.get('content-range')?.startsWith('bytes '+start+'-'))throw Error('下载进度不匹配，请清理未完成缓存后重试')
   }else start=0
   let done=start
+  progress(done)
   await pipeline(Readable.fromWeb(response.body),new Transform({transform(data,encoding,next){
     done+=data.length
     if(done>row.bytes)return next(Error(row.name+' 下载内容大小不符'))
@@ -94,17 +157,21 @@ async function downloadFrom(row,url,get,progress,signal){
   }
   const backup=row.path+'.backup-'+Date.now()
   if(fs.existsSync(row.path))fs.renameSync(row.path,backup)
-  try{fs.renameSync(partial,row.path)}
+  try{
+    fs.renameSync(partial,row.path)
+    if(fs.existsSync(backup))fs.rmSync(backup,{force:true})
+  }
   catch(error){if(fs.existsSync(backup))fs.renameSync(backup,row.path);throw error}
 }
 
-async function download(row,get,progress,signal){
-  const urls=mirrorUrls(row.url)
+async function download(row,get,progress,signal,choice='auto',onSource=()=>{}){
+  const list=pickSources(row.url,choice)
   let lastErr=null
-  for(const url of urls){
+  for(const src of list){
+    onSource(src)
     try{
-      await downloadFrom(row,url,get,progress,signal)
-      return
+      await downloadFrom(row,src.url,get,progress,signal)
+      return src
     }catch(err){
       if(err?.name==='AbortError'||signal?.aborted)throw err
       lastErr=err
@@ -112,4 +179,4 @@ async function download(row,get,progress,signal){
   }
   throw lastErr||Error(row.name+' 下载失败')
 }
-module.exports={locations,scan,verify,download}
+module.exports={locations,scan,verify,download,clearCache,sourcesFor}

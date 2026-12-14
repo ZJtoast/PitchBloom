@@ -4,12 +4,30 @@
 <link rel="stylesheet" href="style.css">
 <style>
  body{min-height:100vh;display:grid;place-items:center;overflow:auto;padding:20px}
- article{width:min(520px,94vw);padding:26px;background:var(--paper);border-radius:22px;border:1px solid var(--border);box-shadow:var(--shadow)}
+ article{width:min(620px,95vw);padding:26px;background:var(--paper);border-radius:22px;border:1px solid var(--border);box-shadow:var(--shadow)}
  .brand{display:flex;align-items:center;gap:12px}
- h1{font-size:22px;color:var(--ink);margin:0}p{color:var(--soft);line-height:1.55;margin:12px 0}
- ul{margin:10px 0;padding:0}li{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border);padding:9px 0}
- li span:last-child{color:var(--soft)}li.need span:last-child,#error{color:var(--accent)}
- footer{display:flex;gap:6px;flex-wrap:wrap}button{font-size:14px;padding-inline:13px}
+ h1{font-size:22px;color:var(--ink);margin:0}p{color:var(--soft);line-height:1.55;margin:10px 0}
+ .toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0 4px;padding:10px 12px;border-radius:14px;background:var(--surface,#f7f3ef);border:1px solid var(--border)}
+ .toolbar label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink)}
+ .toolbar select,.item-src{font:inherit;font-size:12.5px;color:var(--ink);background:var(--paper);border:1px solid var(--border);border-radius:999px;padding:4px 10px;cursor:pointer}
+ .toolbar select:disabled,.item-src:disabled{opacity:.55;cursor:default}
+ #progress-box{margin:10px 0;padding:10px 12px;border-radius:14px;background:var(--surface,#f7f3ef);border:1px solid var(--border)}
+ .prog-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--ink);margin-bottom:7px}
+ .prog-head span:last-child{color:var(--soft);font-variant-numeric:tabular-nums}
+ .bar{height:8px;border-radius:999px;background:rgba(120,100,85,.14);overflow:hidden}
+ .bar i{display:block;height:100%;width:0;border-radius:999px;background:var(--accent);transition:width .22s ease}
+ ul{margin:10px 0;padding:0;list-style:none}
+ li{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--border);padding:10px 0}
+ .row-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+ .row-left{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+ .row-name{font-weight:500;color:var(--ink)}
+ .row-right{display:flex;align-items:center;gap:8px;margin-left:auto}
+ .row-status{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+ li.need .row-status,#error{color:var(--accent)}
+ .mini-bar{height:5px;border-radius:999px;background:rgba(120,100,85,.12);overflow:hidden}
+ .mini-bar i{display:block;height:100%;width:0;border-radius:999px;background:var(--accent);transition:width .22s ease}
+ .mini-btn{font-size:12px;padding:3px 9px;height:auto;line-height:1.4}
+ footer{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}button{font-size:14px;padding-inline:13px}
  #message,#error{overflow-wrap:anywhere;font-size:13px}
  #message:empty,#error:empty{display:none}
 </style>
@@ -19,12 +37,26 @@
  <p id="message" role="status">正在检查模型…</p>
  <div id="details" hidden>
   <p id="intro"></p>
+  <div class="toolbar" id="source-bar" hidden>
+   <label>快捷切换线路
+    <select id="global-source">
+     <option value="auto">自动切换（国内镜像优先）</option>
+     <option value="mirror">全部使用国内镜像</option>
+     <option value="origin">全部使用官方直连</option>
+    </select>
+   </label>
+  </div>
+  <div id="progress-box" hidden>
+   <div class="prog-head"><span id="prog-label">总进度</span><span id="prog-meta"></span></div>
+   <div class="bar"><i id="prog-fill"></i></div>
+  </div>
   <ul id="items"></ul>
   <p id="error" role="alert"></p>
   <footer>
    <button class="primary" id="download">下载缺少的模型</button>
    <button class="primary" id="install">安装分析组件</button>
    <button id="choose">选择已有模型目录</button>
+   <button id="clear-cache" hidden>清理未完成缓存</button>
    <button id="retry">重新检查</button>
    <button id="pause">暂停下载</button>
    <button id="python">下载 Python 3.13</button>
