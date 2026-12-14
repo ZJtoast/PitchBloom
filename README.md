@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/ZJtoast/PitchBloom/releases/download/v0.2.1-rc.1/PitchBloom-Preview.mp4"><img src="docs/Preview.gif" width="100%" alt="PitchBloom 宣传片预览"></a>
   <br><br>
-  <a href="https://github.com/ZJtoast/PitchBloom/releases/download/v0.2.1-rc.1/PitchBloom-Preview.mp4"><strong>▶ 宣传片预览（无声，52 秒）</strong></a>
+  <a href="https://github.com/ZJtoast/PitchBloom/releases/download/v0.2.1-rc.1/PitchBloom-Preview.mp4"><strong>▶ 完整宣传片 · 52 秒</strong></a>
 </p>
 
 <p align="center"><img src="docs/Windows.png" alt="Windows 练唱界面，蓝色为跟唱，绿色为唱准" width="100%"></p>
