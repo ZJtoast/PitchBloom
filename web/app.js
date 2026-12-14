@@ -215,7 +215,7 @@ async function openTake(row){
  document.querySelector('aside').classList.remove('open')
  await endLive()
  $('mode').value='replay'
- audio.pause();selected=row;song=null
+ audio.pause();selected=row;song=null;compare=[]
  prepareMusic(row,0)
  if(sourceURL)URL.revokeObjectURL(sourceURL)
  stem='0'
@@ -466,7 +466,7 @@ audio.onseeked=()=>{
 }
 audio.onloadedmetadata=()=>{audio.playbackRate=parseFloat($('speed').value);dirty=true}
 audio.onerror=()=>{if(audio.hasAttribute('src'))notify('音频打开失败，请检查文件格式')}
-$('restart').onclick=()=>{seek(0);playReplay().catch(fail)}
+$('restart').onclick=()=>{compare=[];seek(0);playReplay().catch(fail)}
 $('latest').onclick=()=>{if(follow)task(endLive);else{follow=true;update()}}
 $('next').onclick=()=>seek(viewTime+3)
 $('back').onclick=()=>seek(viewTime-3)

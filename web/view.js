@@ -246,7 +246,7 @@ function paint({t,base=0,hz,notes,mic=0,compare=[],live=false,offset=0,standalon
  viewTime=t;viewSpan=span
  const visible=notes.slice(Math.max(0,upper(notes,start)-1),upper(notes,end)).filter(n=>n.end>=start)
  const first=Math.max(0,Math.floor(start*100)-offset)
- const lastMic=live?Math.ceil(t*100)+1-offset:Math.min(compare.length,Math.ceil(end*100)+1-offset)
+ const lastMic=Math.ceil(t*100)+1-offset
  const micNotes=comparing&&compare.length?notesFrom(compare.slice(first,Math.max(first,lastMic)),first).filter(n=>n.end-n.start>=(live?.055:.05)):[]
  const now=performance.now()/1000
  const pulse=moving&&!reduceMotion.matches?(.5-.5*Math.cos(now*Math.PI*1.12)):0
