@@ -1,6 +1,8 @@
 'use strict'
 const el=id=>document.getElementById(id)
 let timer,shown=false,action=''
+const selected=new Set()
+let seenModels=false
 const size=n=>{
  if(n>=1024**3)return (n/1024**3).toFixed(2)+' GB'
  if(n>=1024**2)return (n/1024**2).toFixed(1)+' MB'
@@ -14,6 +16,30 @@ async function request(op,body={}){
  if(!response.ok)throw Error(result.error)
  return result
 }
+function syncSelected(items){
+ const missing=items.filter(r=>r.missing).map(r=>r.name)
+ if(!seenModels&&missing.length){
+  seenModels=true
+  for(const n of missing)selected.add(n)
+ }
+ for(const n of [...selected]){
+  if(!missing.includes(n))selected.delete(n)
+ }
+ return missing
+}
+function updateDownloadButton(s,missing){
+ const chosen=s.items.filter(r=>r.missing&&selected.has(r.name))
+ const remain=chosen.reduce((a,r)=>a+Math.max(0,(r.total||r.missing)-(r.done||0)),0)
+ const hasPart=chosen.some(r=>(r.cacheBytes||0)>0)
+ el('download').hidden=!missing.length||s.busy
+ el('download').disabled=!chosen.length
+ el('download').textContent=chosen.length
+  ?(hasPart?'继续下载选中模型':'下载选中模型')+'（'+chosen.length+' 项 · '+size(remain)+'）'
+  :'请先勾选要下载的模型'
+ const allPicked=missing.length>0&&chosen.length===missing.length
+ el('toggle-all').textContent=allPicked?'取消全选':'全选'
+ el('toggle-all').disabled=!!s.busy
+}
 async function refresh(){
  clearTimeout(timer)
  try{
@@ -23,16 +49,16 @@ async function refresh(){
   el('message').textContent=s.message
   el('details').hidden=!shown
   if(shown){
+   const missing=syncSelected(s.items)
    const total=s.items.reduce((a,r)=>a+r.missing,0)
    const remain=Math.max(0,(s.totalBytes||0)-(s.doneBytes||0))
    el('heading').textContent=total?'练唱模型未就绪':'分析环境未就绪'
    el('intro').textContent=total
-    ?'还需下载 '+size(remain)+'（共 '+size(s.totalBytes||total)+'）。支持按模型切换下载链接、断点续传与清理未完成缓存。'
+    ?'还需下载 '+size(remain)+'（共 '+size(s.totalBytes||total)+'）。可勾选需要下载的模型，或单独点击右侧下载按钮。'
     :'安装分析组件后即可练唱。首次安装需要联网，已有模型会保留。'
    el('error').textContent=s.error
 
-   const hasMulti=s.items.some(r=>r.missing&&r.sources&&r.sources.length>1)
-   el('source-bar').hidden=!hasMulti
+   el('source-bar').hidden=!missing.length
    el('global-source').disabled=!!s.busy
 
    const showProg=total>0&&(s.downloading||(s.doneBytes||0)>0)
@@ -52,6 +78,20 @@ async function refresh(){
     const li=document.createElement('li')
     const top=document.createElement('div');top.className='row-top'
     const left=document.createElement('div');left.className='row-left'
+
+    if(!row.runtime&&row.missing){
+     const cb=document.createElement('input')
+     cb.type='checkbox';cb.className='row-check'
+     cb.checked=selected.has(row.name)
+     cb.disabled=!!s.busy
+     cb.onchange=()=>{
+      if(cb.checked)selected.add(row.name)
+      else selected.delete(row.name)
+      updateDownloadButton(s,missing)
+     }
+     left.append(cb)
+    }
+
     const name=document.createElement('span');name.className='row-name';name.textContent=row.name
     left.append(name)
 
@@ -86,6 +126,17 @@ async function refresh(){
     }
     right.append(status)
 
+    if(!row.runtime&&row.missing&&!s.busy){
+     const one=document.createElement('button');one.className='mini-btn';one.textContent=(row.cacheBytes>0?'继续':'下载')
+     one.onclick=async()=>{
+      clearTimeout(timer);action='download';one.disabled=true
+      try{await request('download',{names:[row.name]});await refresh()}
+      catch(e){el('error').textContent=e.message}
+      finally{one.disabled=false}
+     }
+     right.append(one)
+    }
+
     if(!row.runtime&&row.missing&&!s.busy&&(row.cacheBytes>0||row.invalid)){
      const clr=document.createElement('button');clr.className='mini-btn';clr.textContent='清缓存'
      clr.onclick=async()=>{
@@ -114,8 +165,7 @@ async function refresh(){
    }
 
    el('install').hidden=s.env||s.busy
-   el('download').hidden=!total||s.busy
-   el('download').textContent=(s.cacheBytes||0)>0?'继续下载模型':'下载缺少的模型'
+   updateDownloadButton(s,missing)
    el('clear-cache').hidden=s.busy||!(s.cacheBytes>0||s.items.some(r=>r.invalid))
    el('clear-cache').textContent=s.cacheBytes>0?'清理未完成缓存（'+size(s.cacheBytes)+'）':'清理损坏缓存'
    el('python').hidden=!s.error.includes('Python 3.13')||s.busy
@@ -133,11 +183,22 @@ el('global-source').onchange=async()=>{
  try{await request('source',{name:'*',source:sel.value});await refresh()}
  catch(e){el('error').textContent=e.message}
 }
+el('toggle-all').onclick=async()=>{
+ const s=await request('status')
+ const missing=s.items.filter(r=>r.missing).map(r=>r.name)
+ const allPicked=missing.length>0&&missing.every(n=>selected.has(n))
+ selected.clear()
+ if(!allPicked)for(const n of missing)selected.add(n)
+ await refresh()
+}
 for(const btn of document.querySelectorAll('footer button')){
  btn.onclick=async()=>{
   clearTimeout(timer);action=btn.id;btn.disabled=true
-  try{await request(action);await refresh()}
-  catch(e){el('error').textContent=e.message}
+  try{
+   const body=action==='download'?{names:[...selected]}:{}
+   await request(action,body)
+   await refresh()
+  }catch(e){el('error').textContent=e.message}
   finally{btn.disabled=false}
  }
 }

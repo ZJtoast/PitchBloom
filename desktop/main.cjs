@@ -126,9 +126,12 @@ async function setup(action,data={}){
     await check()
   })
   else if(action==='download')start(async()=>{
+    const names=Array.isArray(data.names)&&data.names.length?new Set(data.names):null
+    const queue=rows.filter(r=>r.state!=='ok'&&(!names||names.has(r.name)))
+    if(!queue.length)return
     abort=new AbortController()
     state.downloading=true
-    for(const row of rows.filter(r=>r.state!=='ok')){
+    for(const row of queue){
       state.activeName=row.name
       state.activeSource=''
       state.speed=0

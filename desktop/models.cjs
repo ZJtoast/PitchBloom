@@ -21,6 +21,23 @@ async function digest(file){
 }
 
 function sourcesFor(url){
+  const whisperPrefix='https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2/resolve/main/'
+  if(url.startsWith(whisperPrefix)){
+    const tail=url.slice(whisperPrefix.length)
+    return [
+      {id:'modelscope',label:'ModelScope 魔搭（主）',url:'https://www.modelscope.cn/models/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/master/'+tail},
+      {id:'modelscope-alt',label:'ModelScope 魔搭（备）',url:'https://www.modelscope.cn/models/Tiandong/faster-whisper-large-v3-turbo-ct2/resolve/master/'+tail},
+      {id:'hf-mirror',label:'hf-mirror 镜像',url:url.replace('https://huggingface.co/','https://hf-mirror.com/')},
+      {id:'huggingface',label:'HuggingFace 官方',url}
+    ]
+  }
+  if(url==='https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt'){
+    return [
+      {id:'modelscope',label:'ModelScope 魔搭',url:'https://www.modelscope.cn/models/jaman21/rmvpe/resolve/master/rmvpe.pt'},
+      {id:'hf-mirror',label:'hf-mirror 镜像',url:url.replace('https://huggingface.co/','https://hf-mirror.com/')},
+      {id:'huggingface',label:'HuggingFace 官方',url}
+    ]
+  }
   if(url.startsWith('https://huggingface.co/')){
     return [
       {id:'hf-mirror',label:'hf-mirror 镜像',url:url.replace('https://huggingface.co/','https://hf-mirror.com/')},

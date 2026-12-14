@@ -20,6 +20,8 @@
  li{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--border);padding:10px 0}
  .row-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
  .row-left{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+ .row-check{width:16px;height:16px;margin:0;accent-color:var(--accent);cursor:pointer;flex:none}
+ .row-check:disabled{cursor:default}
  .row-name{font-weight:500;color:var(--ink)}
  .row-right{display:flex;align-items:center;gap:8px;margin-left:auto}
  .row-status{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
@@ -45,6 +47,7 @@
      <option value="origin">全部使用官方直连</option>
     </select>
    </label>
+   <button class="mini-btn" id="toggle-all" type="button">取消全选</button>
   </div>
   <div id="progress-box" hidden>
    <div class="prog-head"><span id="prog-label">总进度</span><span id="prog-meta"></span></div>
