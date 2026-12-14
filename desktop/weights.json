@@ -1,0 +1,90 @@
+[
+  {
+    "name": "RMVPE",
+    "root": "models",
+    "file": "rmvpe.pt",
+    "bytes": 181184272,
+    "sha256": "6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193",
+    "url": "https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt"
+  },
+  {
+    "name": "Whisper Large-v3-Turbo",
+    "root": "models",
+    "file": "faster-whisper-large-v3-turbo/config.json",
+    "bytes": 2263,
+    "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+    "url": "https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2/resolve/main/config.json"
+  },
+  {
+    "name": "Whisper Large-v3-Turbo",
+    "root": "models",
+    "file": "faster-whisper-large-v3-turbo/preprocessor_config.json",
+    "bytes": 340,
+    "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+    "url": "https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2/resolve/main/preprocessor_config.json"
+  },
+  {
+    "name": "Whisper Large-v3-Turbo",
+    "root": "models",
+    "file": "faster-whisper-large-v3-turbo/tokenizer.json",
+    "bytes": 2710337,
+    "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+    "url": "https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2/resolve/main/tokenizer.json"
+  },
+  {
+    "name": "Whisper Large-v3-Turbo",
+    "root": "models",
+    "file": "faster-whisper-large-v3-turbo/vocabulary.json",
+    "bytes": 1068114,
+    "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+    "url": "https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2/resolve/main/vocabulary.json"
+  },
+  {
+    "name": "Whisper Large-v3-Turbo",
+    "root": "models",
+    "file": "faster-whisper-large-v3-turbo/model.bin",
+    "bytes": 1617884929,
+    "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+    "url": "https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2/resolve/main/model.bin"
+  },
+  {
+    "name": "MMS_FA",
+    "root": "torch",
+    "file": "hub/checkpoints/model.pt",
+    "bytes": 1262047414,
+    "sha256": "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680",
+    "url": "https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt"
+  },
+  {
+    "name": "HDEMUCS",
+    "root": "torch",
+    "file": "hub/torchaudio/models/hdemucs_high_trained.pt",
+    "bytes": 334697255,
+    "sha256": "a004b2790d73ffeaa535db458a1a79b539dfdbafbccc31f275d07e632ebd7816",
+    "url": "https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt"
+  },
+  {
+    "name": "BS-RoFormer",
+    "root": "models",
+    "file": "separator/model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+    "bytes": 639331213,
+    "sha256": "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa",
+    "url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+  },
+  {
+    "name": "BS-RoFormer",
+    "root": "models",
+    "file": "separator/model_bs_roformer_ep_317_sdr_12.9755.yaml",
+    "bytes": 2273,
+    "sha256": "2bfdd16c656bd9519aba757cc4f8834b7ede675eb1e00ec4772d74ae1c41af7f",
+    "url": "https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/model_bs_roformer_ep_317_sdr_12.9755.yaml"
+  },
+  {
+    "name": "BS-RoFormer",
+    "root": "models",
+    "file": "separator/download_checks.json",
+    "bytes": 28267,
+    "sha256": "d3622e1fa19c161d3cf704927711b453d593a3f1eb0f2e0838c3136907935151",
+    "url": "https://raw.githubusercontent.com/TRvlvr/application_data/main/filelists/download_checks.json"
+  }
+]

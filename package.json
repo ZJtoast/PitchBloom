@@ -1,0 +1,77 @@
+{
+  "name": "pitchbloom",
+  "productName": "PitchBloom",
+  "description": "PitchBloom · 人声音高与跟唱",
+  "version": "0.2.1-rc.1",
+  "author": "ZJtoast",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/pitch.test.js && node tests/motion.test.js && node tests/music.test.js && node --test tests/desktop.test.cjs",
+    "build:win": "electron-builder --win nsis zip --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.zjtoast.pitchbloom",
+    "asar": true,
+    "directories": {
+      "output": "dist/0.2.1-rc.1",
+      "buildResources": "assets"
+    },
+    "files": [
+      "desktop/*.cjs",
+      "desktop/weights.json",
+      "web/**/*",
+      "assets/PitchBloom.ico",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "src",
+        "to": "engine/src",
+        "filter": [
+          "*.py",
+          "requirements.txt"
+        ]
+      },
+      {
+        "from": "setup-windows.bat",
+        "to": "engine/setup-windows.bat"
+      },
+      {
+        "from": "build/embed-python",
+        "to": "engine/python"
+      }
+    ],
+    "win": {
+      "icon": "assets/PitchBloom.ico",
+      "target": [
+        "nsis",
+        "zip"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "PitchBloom-Setup-${version}.exe"
+    },
+    "compression": "normal",
+    "electronDist": "node_modules/electron/dist",
+    "electronLanguages": [
+      "en-US",
+      "zh-CN"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    }
+  }
+}

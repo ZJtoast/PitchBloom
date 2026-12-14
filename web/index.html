@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d85b16"><title>PitchBloom</title>
+<link rel="icon" href="favicon.ico?v=pb-spectrum" sizes="16x16 32x32 48x48 64x64 192x192 256x256">
+<link rel="icon" href="mark.svg?v=pb-spectrum" type="image/svg+xml" sizes="any"><link rel="apple-touch-icon" href="icon-192.png?v=pb-spectrum">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header>
+<div class="tabs"><div id="mode" role="group" aria-label="工作模式"><button type="button" data-mode="live" aria-pressed="true">实时模式</button><button type="button" data-mode="replay" aria-pressed="false">重放模式</button></div>
+<select id="source" aria-label="音频输入"><option value="mic">麦克风</option></select>
+</div>
+<span class="grow"></span><div id="switches"></div><small id="status">就绪</small>
+<button id="add" title="导入音频" data-icon="upload">导入音频</button><input id="file" type="file" accept="audio/*" hidden>
+<button id="settings" data-icon="tune" title="偏好设置" aria-label="偏好设置"></button>
+<button id="openLib" class="mobile" data-icon="library" aria-label="录音库"></button></header>
+<main><section id="studio">
+<div class="heading"><div class="title"><small id="context">麦克风</small><h1 id="title">实时模式</h1></div>
+<div class="filters"><button type="button" id="compare" aria-pressed="true" aria-label="跟唱麦克风">跟唱开</button><select id="quality" aria-label="实时音高处理" title="只调整实时音轨，不影响重放时的音轨修正"><option value="on">延时修正</option><option value="off">即时音高</option></select>
+<select id="takeQuality" hidden aria-label="录音音高处理" title="切换音轨修正结果和原始音高"><option value="on">音轨修正</option><option value="off">原始音高</option></select>
+<button id="plus" title="放大时间轴">+</button><button id="minus" title="缩小时间轴">−</button><label class="range" title="音轨横向一屏显示的时长">每屏时长<select id="span" aria-label="音轨每屏时长"><option value="3">3 秒</option><option selected value="4.5">4.5 秒</option><option value="6">6 秒</option><option value="10">10 秒</option><option value="15">15 秒</option></select></label></div></div>
+<div class="panel">
+<div id="readouts">
+<span id="reference"><b id="which">歌曲音高</b> <strong id="note">—</strong> <small id="freq"></small></span>
+<span id="vocal"><b>麦克风</b> <strong id="micPitch">—</strong> <small id="micFreq"></small></span>
+<span id="harmony" hidden></span><span id="tempo" hidden></span><span id="match"></span><span id="ratio"></span></div>
+<div id="plot"><canvas id="graph" aria-label="音轨，点击音符试听，拖动查看"></canvas>
+<input id="pitchScroll" type="range" min="36" max="96" step="0.25" value="60" aria-label="音轨中心音高" title="上下移动音轨"><div id="hint" hidden></div><button id="listen" hidden data-icon="mic">开启麦克风</button></div>
+<div class="rail" hidden><time id="elapsed">00:00</time><input id="seek" aria-label="播放位置" type="range" step=".01" value="0" min="0" max="1"><time id="duration">00:00</time></div>
+<div id="lyrics" hidden></div>
+<div id="transport"><div class="tools">
+<div id="stems" role="group" aria-label="播放音轨" hidden>
+<button type="button" data-stem="0" aria-pressed="true">原曲</button>
+<button type="button" data-stem="1" aria-pressed="false">纯人声</button>
+<button type="button" data-stem="2" aria-pressed="false">伴奏</button>
+</div>
+<button id="rec" class="record" data-icon="record">录音</button>
+<select id="speed" aria-label="播放速度" hidden><option selected>1×</option><option>0.85×</option><option>0.75×</option><option>0.6×</option><option>0.5×</option></select>
+<div class="play"><button id="restart" data-icon="restart" aria-label="从头播放" title="从头播放" hidden></button><button id="back" title="后退 3 秒" data-icon="back" aria-label="后退 3 秒"></button>
+<button id="go" hidden class="primary" data-icon="play">播放</button>
+<button id="next" title="前进 3 秒" data-icon="next" aria-label="前进 3 秒"></button></div>
+<div class="right"><button id="latest" data-icon="end">回到最新</button><button id="asr" hidden data-icon="text">识词</button></div>
+</div></div></div>
+</section>
+<aside><div class="libhead"><h2>录音库 <small id="count"></small></h2><span class="grow"></span><button id="refresh" data-icon="refresh" title="刷新" aria-label="刷新"></button><button id="closeLib" class="mobile" data-icon="close" aria-label="关闭"></button></div>
+<small id="processing" hidden></small><div class="search"><span data-icon="search"></span><input id="search" aria-label="搜索录音" placeholder="搜索录音"></div>
+<div id="list"></div>
+</aside></main>
+<dialog id="prefs"><form method="dialog"><h2>偏好设置<button data-icon="close" aria-label="关闭"></button></h2>
+<label>界面主题<select id="theme"><option value="light">浅色</option><option value="dark">深色</option><option value="auto">跟随系统</option></select></label>
+
+<label>八度匹配<select id="octave"><option value="down" selected>同音或低八度</option><option value="same">严格匹配</option><option value="any">忽略八度</option></select></label>
+<label>音准容差<select id="tolerance"><option>20</option><option>30</option><option selected>50</option></select></label>
+<div id="analysisHome"><div id="analysisButtons" role="group" aria-label="录音分析">
+<button type="button" id="chords" aria-pressed="false" title="从伴奏或原曲分析和弦，重放时显示和弦名与组成音">和弦分析</button>
+<button type="button" id="beats" aria-pressed="false" title="分析节拍，将附近的音符和字幕轻微对齐到拍点，关闭即恢复">节拍对齐</button>
+</div></div>
+<div id="subtitleHome"><div id="subtitleButtons" role="group" aria-label="字幕显示">
+<button type="button" id="subtitleBar" aria-pressed="true">字幕条</button>
+<button type="button" id="trackText" aria-pressed="true">音轨歌词</button></div></div>
+<label>识词语言<select id="language"><option value="">自动</option><option value="zh">中文</option><option value="ja">日语</option><option value="en">英语</option><option value="ja+en">日语 + 英语</option><option value="zh+en">中文 + 英语</option><option value="zh+ja">中文 + 日语</option><option value="zh+ja+en">中日英混合</option></select></label>
+<div class="buttons"><button type="button" id="openHelp">帮助</button><button class="primary">完成</button></div></form></dialog>
+<dialog id="help"><form method="dialog">
+<h2>使用帮助<button data-icon="close" aria-label="关闭"></button></h2>
+<h3>实时音高与内录</h3>
+<p id="guideCapture">点「开启麦克风」并允许访问，唱歌时就能看到音高。也可以导入本机音频。浏览器支持共享音频时，可选择带声音的标签页。</p>
+<h3>音轨与试听</h3>
+<p>音块越高，音越高。块越长，音持续得越久。点一下音块，听相应音高和时长的钢琴音。横向拖动回看，上下拖动或使用右侧滑块移动音区。松手四秒后恢复自动跟随。</p>
+<p>用「每屏时长」或 ＋ 和 − 调整时间范围。重放时按空格播放或暂停，方向键前后跳三秒。</p>
+<h3>重放与跟唱</h3>
+<p>从录音库选一条录音，点播放。打开「跟唱」后，麦克风音高用蓝色显示，唱准时变绿。「八度匹配」和「音准容差」决定什么算唱准。</p>
+<p id="guideStems">有分轨的录音可在底部切换原曲、纯人声和伴奏。录音库中的铅笔可以改名，× 可以删除。</p>
+<h3>歌词与日语空耳</h3>
+<p>Windows 完整版内录后可自动识词，支持中文、日语、英语和混唱。选日语后可在字幕条上看空耳。用「字幕条」和「音轨歌词」分别控制两处显示。</p>
+<button class="primary">返回设置</button></form></dialog>
+<dialog id="rename"><form><h2>录音名称</h2><input id="newName" maxlength="120" required><p id="nameErr"></p><div class="buttons"><button type="button" id="cancel">取消</button><button class="primary">保存</button></div></form></dialog>
+<div role="status" id="toast" hidden></div><audio id="audio" preload="metadata"></audio>
+<script src="pitch.js"></script><script src="motion.js"></script><script src="view.js"></script><script src="music.js"></script><script src="piano.js"></script><script src="app.js"></script>
+</body></html>
