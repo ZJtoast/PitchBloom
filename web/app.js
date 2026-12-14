@@ -554,7 +554,7 @@ $('refresh').onclick=()=>task(refresh)
 $('cancel').onclick=()=>$('rename').close()
 $('settings').onclick=()=>$('prefs').showModal()
 $('openHelp').onclick=()=>{
- if(systemReady)put('guideCapture','实时模式监听系统正在播放的音乐。点中间的「内录」开始，再点「停止」保存。音轨和歌词在后台处理。麦克风只用来比对跟唱音高，不会混入内录。')
+ if(systemReady)put('guideCapture','实时模式会听电脑里正在放的歌。点中间的「内录」开始录，再点「停止」保存，音高和歌词会在后台自己算。麦克风只拿来比对你的跟唱，不会录进歌里。')
  $('help').showModal()
 }
 const scheme=matchMedia('(prefers-color-scheme:dark)')
