@@ -77,6 +77,14 @@ _KANA_TO_CN = {
 }
 
 
+def japanese_to_romaji(text):
+    """Convert Japanese text (Kanji/Hiragana/Katakana) to Hepburn romaji."""
+    if not text:
+        return ""
+    items = _KAKASI.convert(text)
+    return "".join(item.get("hepburn", "") for item in items).strip().lower()
+
+
 def japanese_to_soramimi(text):
     """Convert Japanese text (Kanji/Hiragana/Katakana) to Chinese phonetic soramimi."""
     if not text:

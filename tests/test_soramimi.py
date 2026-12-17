@@ -80,7 +80,7 @@ class SoramimiGroups(unittest.TestCase):
         data = dict(lyrics=words, notes=[], pitches=np.full(160,330.),
                     rms_db=np.full(160,-24.),lyrics_lang='ja')
         payload = main.timeline(data,False)
-        self.assertEqual(payload['groups'],[[0,4,'さよなら'],[4,8,'さよなら']])
+        self.assertEqual(payload['groups'],[[0,4,'さよなら','sa yo na ra'],[4,8,'さよなら','sa yo na ra']])
         self.assertEqual(words,before)
         data['lyrics_lang']='zh'
         self.assertEqual(main.timeline(data,False)['groups'],[])

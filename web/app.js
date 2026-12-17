@@ -683,6 +683,22 @@ for(const [id,mode] of [['subtitleBar','bar'],['trackText','line']]){
   dirty=true
  }
 }
+const jaModeEl=$('jaMode')
+if(jaModeEl){
+ const savedJa=localStorage.getItem('yinyu.jaMode')||'soramimi'
+ for(const btn of jaModeEl.querySelectorAll('button[data-ja]')){
+  btn.setAttribute('aria-pressed',btn.dataset.ja===savedJa)
+ }
+ jaModeEl.onclick=e=>{
+  const target=e.target.closest('button[data-ja]')
+  if(!target)return
+  for(const btn of jaModeEl.querySelectorAll('button[data-ja]'))
+   btn.setAttribute('aria-pressed',btn===target)
+  localStorage.setItem('yinyu.jaMode',target.dataset.ja)
+  relayout()
+  dirty=true
+ }
+}
 const languageHome=$('language').closest('label')
 function placeSwitches(){
  const wide=window.innerWidth>=1100

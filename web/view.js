@@ -89,11 +89,15 @@ function bindLyrics(words,notes){
   return best
  })
 }
-let scrollLyrics=()=>{},lastStrip=null,lastWidth=0,lastBar=false
+let scrollLyrics=()=>{},lastStrip=null,lastWidth=0,lastBar=false,lastJaMode=''
+function currentJaMode(){
+ return $('jaMode')?.querySelector('button[aria-pressed="true"]')?.dataset.ja||'soramimi'
+}
 function layoutLyrics(track){
- const enabled=pressed('subtitleBar'),stripWidth=$('plot').clientWidth
- if(lastStrip===track&&lastWidth===stripWidth&&lastBar===enabled)return
- lastStrip=track;lastWidth=stripWidth;lastBar=enabled
+ const enabled=pressed('subtitleBar'),stripWidth=$('plot').clientWidth,jaMode=currentJaMode()
+ if($('jaMode'))$('jaMode').hidden=!(track?.groups?.length)
+ if(lastStrip===track&&lastWidth===stripWidth&&lastBar===enabled&&lastJaMode===jaMode)return
+ lastStrip=track;lastWidth=stripWidth;lastBar=enabled;lastJaMode=jaMode
  const {words=[],groups=[],notes=[]}=track||{}
  const anchors=bindLyrics(words,notes)
  const box=$('lyrics'), strip=document.createElement('div')
@@ -118,7 +122,9 @@ function layoutLyrics(track){
   if(prev && start-prev.end>3){
    path.push([prev.end+1.4,x+width/2],[start-1.4,x+width/2]); x+=width
   }
-  const wide=Math.max(62,text.length*24+14,(word.soramimi?.length||0)*22+12)
+  const subText=jaMode==='romaji'?(word.roman||''):(word.soramimi||'')
+  const subWide=jaMode==='romaji'?subText.length*11+14:subText.length*22+12
+  const wide=Math.max(62,text.length*24+14,subWide)
   const w=Math.max(wide,Math.min(140,Math.round(56*((end-start)/.22)**.63)))
   if(!i)path.push([start-1.4,-width/2])
   path.push([start,x],[end,x+w])
@@ -134,24 +140,27 @@ function layoutLyrics(track){
   x+=w+9
  }
  path.push([words.at(-1).end+1.4,x+width/2])
- for(const [a,b,reading] of groups){
+ for(const [a,b,reading,roman] of groups){
   const l=cols[a].x, r=cols[b-1].x+cols[b-1].w
   const el=block(words[a].start,words[b-1].end,l,r-l)
-  el.className='sora'
-  if(r-l+reading.length*22<=width-12)el.textContent=reading
+  const isRomaji=jaMode==='romaji'
+  const textLabel=isRomaji?(roman||words.slice(a,b).map(w=>w.roman||'').filter(Boolean).join(' ')||reading):reading
+  const charW=isRomaji?11:22
+  el.className=isRomaji?'sora romaji':'sora'
+  if(r-l+textLabel.length*charW<=width-12)el.textContent=textLabel
   else{
    // Keep one pill but spread the reading under the syllables on narrow screens.
    for(let j=a;j<b;j++){
     const syllable=document.createElement('i')
     syllable.style.left=cols[j].x-l+'px'
     syllable.style.width=cols[j].w+'px'
-    syllable.textContent=words[j].soramimi||''
+    syllable.textContent=isRomaji?(words[j].roman||''):(words[j].soramimi||'')
     el.append(syllable)
    }
-   if(!el.textContent)el.textContent=reading
+   if(!el.textContent)el.textContent=textLabel
   }
   // Constrain a long reading to the viewport when singing its outer syllables.
-  if(r-l+reading.length*22>width-10)el.style.fontSize='19px'
+  if(r-l+textLabel.length*charW>width-10)el.style.fontSize=isRomaji?'16px':'19px'
  }
  const position=t=>{
   const i=upper(path,t,0)
@@ -188,7 +197,7 @@ function layoutLyrics(track){
     const phase=i===active?'active':i<next?'past':'upcoming'
     const state=phase+(i===next?' next':i===(active<0?next-1:active-1)?' recent':'')
     if(el.dataset.phase===state)continue
-    el.className=(el.classList.contains('sora')?'sora ':'')+state
+    el.className=(el.classList.contains('sora')?(jaMode==='romaji'?'sora romaji ':'sora '):'')+state
     el.dataset.phase=state
    }
   }

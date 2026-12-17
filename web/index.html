@@ -57,7 +57,8 @@
 </div></div>
 <div id="subtitleHome"><div id="subtitleButtons" role="group" aria-label="字幕显示">
 <button type="button" id="subtitleBar" aria-pressed="true">字幕条</button>
-<button type="button" id="trackText" aria-pressed="true">音轨歌词</button></div></div>
+<button type="button" id="trackText" aria-pressed="true">音轨歌词</button>
+<div id="jaMode" role="group" aria-label="日语注音" hidden><button type="button" data-ja="soramimi" aria-pressed="true">空耳</button><button type="button" data-ja="romaji" aria-pressed="false">罗马音</button></div></div></div>
 <label>识词语言<select id="language"><option value="">自动</option><option value="zh">中文</option><option value="ja">日语</option><option value="en">英语</option><option value="ja+en">日语 + 英语</option><option value="zh+en">中文 + 英语</option><option value="zh+ja">中文 + 日语</option><option value="zh+ja+en">中日英混合</option></select></label>
 <div class="buttons"><button type="button" id="openHelp">帮助</button><button class="primary">完成</button></div></form></dialog>
 <dialog id="help"><form method="dialog">
@@ -71,7 +72,7 @@
 <p>在录音库选一条录音点播放。开着「跟唱」时，麦克风唱出来的是蓝色，唱准了会变绿。可以在设置里改「八度匹配」（默认同音或低八度都算准）和「音准容差」。</p>
 <p id="guideStems">分过轨的录音可以在底下切原曲、纯人声和伴奏。录音库里点铅笔改名字，点 × 删除。</p>
 <h3>歌词与日语空耳</h3>
-<p>内录完成后会自动识词，支持中文、日语、英语和混唱。选日语后字幕条上会带中文空耳。用「字幕条」和「音轨歌词」两个开关可以分别控制显不显示。</p>
+<p>内录完成后会自动识词，支持中文、日语、英语和混唱。日语歌可以在字幕条上切换「空耳」或「罗马音」。用「字幕条」和「音轨歌词」两个开关可以分别控制显不显示。</p>
 <button class="primary">返回设置</button></form></dialog>
 <dialog id="rename"><form><h2>录音名称</h2><input id="newName" maxlength="120" required><p id="nameErr"></p><div class="buttons"><button type="button" id="cancel">取消</button><button class="primary">保存</button></div></form></dialog>
 <div role="status" id="toast" hidden></div><audio id="audio" preload="metadata"></audio>

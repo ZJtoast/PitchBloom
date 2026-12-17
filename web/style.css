@@ -46,6 +46,7 @@ canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}
 #lyrics span{position:absolute;line-height:36px;top:4px;border-radius:8px;text-align:center;white-space:nowrap;color:var(--ink);font-size:23px;font-weight:600}
 #lyrics b{display:block;font:700 24px/34px 'Times New Roman';color:var(--note-ink,var(--purple))}
 #lyrics .sora{top:39px;line-height:34px;color:var(--accent);background:var(--tint);font-size:21px}
+#lyrics .sora.romaji{font-family:'Times New Roman','Microsoft YaHei',sans-serif;font-size:19px;font-weight:600;letter-spacing:.01em}
 #lyrics .active{background:var(--tint);color:var(--ink);font-weight:bold}
 #lyrics .active.sora{background:#cb510e;color:#fff}
 #lyrics span{transition:background-color .15s,color .15s,opacity .18s,box-shadow .15s}
@@ -199,7 +200,11 @@ strong{font-size:17px}
 
 #compare{font-size:13px;border-color:var(--border);color:var(--soft);background:var(--paper)}
 #compare[aria-pressed=true]{background:var(--tint);border-color:var(--line);color:var(--accent);font-weight:600}
-#analysisButtons,#subtitleButtons{display:flex;gap:4px}
+#analysisButtons,#subtitleButtons{display:flex;gap:4px;align-items:center}
+#jaMode{display:grid;grid-template-columns:1fr 1fr;gap:2px;border:1px solid var(--border);background:var(--bg);padding:2px;border-radius:10px}
+#jaMode[hidden]{display:none}
+#jaMode button{min-height:28px;padding:0 9px;border-radius:8px;border:none;font-size:12.5px;font-weight:600;color:var(--soft);background:transparent}
+#jaMode button[aria-pressed=true]{background:#cb510e;color:#fff;box-shadow:0 1px 4px #98370528}
 #analysisButtons button,#subtitleButtons button{font-size:13px;border-color:var(--border);color:var(--soft)}
 #analysisButtons button[aria-pressed=true],#subtitleButtons button[aria-pressed=true]{background:var(--tint);border-color:var(--line);color:var(--accent);font-weight:600}
 #analysisHome:not(:empty),#subtitleHome:not(:empty){margin-bottom:16px}

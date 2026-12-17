@@ -60,10 +60,17 @@ def timeline(data, refined):
     if 'ja' in data['lyrics_lang'].split('+') and words:
         import soramimi
         import lyrics_asr
-        readings = [(word.get('soramimi') or lyrics_asr.japanese_to_soramimi(word['text']))
-                    if word.get('lang',data['lyrics_lang'])=='ja' else '' for word in words]
-        groups = [[i,j,''.join(readings[i:j])] for i,j in soramimi.group_ranges(
-            words,readings,data['pitches'],data['rms_db'])]
+        readings, romans, enriched = [], [], []
+        for word in words:
+            is_ja = word.get('lang', data['lyrics_lang']) == 'ja'
+            sora = (word.get('soramimi') or lyrics_asr.japanese_to_soramimi(word['text'])) if is_ja else ''
+            roman = (word.get('roman') or lyrics_asr.japanese_to_romaji(word['text'])) if is_ja else ''
+            readings.append(sora)
+            romans.append(roman)
+            enriched.append({**word, 'soramimi': sora, 'roman': roman} if is_ja else word)
+        words = enriched
+        groups = [[i, j, ''.join(readings[i:j]), ' '.join(r for r in romans[i:j] if r)]
+                  for i, j in soramimi.group_ranges(words, readings, data['pitches'], data['rms_db'])]
     return dict(notes=notes, words=words, groups=groups)
 
 
