@@ -61,6 +61,13 @@ canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}
 #analysisButtons button,#subtitleButtons button{padding-inline:10px}
 #analysisButtons,#subtitleButtons{flex-shrink:0}
 #transport{padding:7px 18px 9px;border-top:1px solid var(--border)}
+#coverBar{display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:7px;flex-wrap:wrap}
+#coverBar[hidden]{display:none}
+#coverPlay{min-height:30px;padding:0 11px;font-size:13px;border-color:var(--border);color:var(--soft)}
+#coverPlay[aria-pressed=true]{background:var(--tint);border-color:var(--line);color:var(--accent);font-weight:600}
+#coverSelect{min-height:30px;max-width:260px;font-size:13px}
+#coverRename,#coverDelete{min-height:30px;padding:0 8px;border-color:var(--border);color:var(--soft)}
+#coverDelete:hover{color:#c9372c;border-color:#c9372c55}
 .rail{margin-bottom:12px}
 time{font-variant-numeric:tabular-nums;font-size:12px}
 input[type=range]{flex:1;accent-color:var(--accent);cursor:pointer;height:5px}

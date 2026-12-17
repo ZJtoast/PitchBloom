@@ -4,7 +4,7 @@ const fs=require('node:fs')
 const path=require('node:path')
 const {Engine,install,pythonIn}=require('./engine.cjs')
 const {locations,scan,verify,download,clearCache}=require('./models.cjs')
-const {audioResponse,recording,localTakes,changeLocal}=require('./audio.cjs')
+const {audioResponse,streamFile,recording,localTakes,changeLocal,listCovers,saveCover,renameCover,deleteCover,coverFile,migrateCovers,removeCovers}=require('./audio.cjs')
 
 const origin='pitchbloom://studio/'
 protocol.registerSchemesAsPrivileged([{scheme:'pitchbloom',privileges:{
@@ -20,6 +20,7 @@ const src=app.isPackaged?path.join(process.resourcesPath,'engine','src'):path.jo
 const bundledPython=app.isPackaged?path.join(process.resourcesPath,'engine','python','python.exe'):path.join(base,'build','embed-python','python.exe')
 const local=path.join(process.env.LOCALAPPDATA||store,'PitchBloom')
 const wavDir=path.join(local,'Recordings')
+const coversDir=path.join(local,'Covers')
 let config={}
 try{config=JSON.parse(fs.readFileSync(configFile,'utf8'))}catch{}
 const home=process.env.PITCHBLOOM_HOME ||
@@ -169,8 +170,17 @@ async function setup(action,data={}){
 async function api(action,data){
   if(action.startsWith('setup-'))return setup(action.slice(6),data)
   if(!state.ready||closing)throw Error('请先安装并校验模型')
+  if(action==='covers-list')return listCovers(coversDir,data.take)
+  if(action==='covers-save')return saveCover(coversDir,data.take,data)
+  if(action==='covers-rename')return renameCover(coversDir,data.take,data.id,data.name)
+  if(action==='covers-delete')return deleteCover(coversDir,data.take,data.id)
   if(action==='list')return (await engine.call('list')).concat(localTakes(wavDir))
-  if(data.plain)return changeLocal(wavDir,action,data)
+  if(data.plain){
+    const res=changeLocal(wavDir,action,data)
+    if(action==='rename')migrateCovers(coversDir,data.name,data.new)
+    if(action==='discard')removeCovers(coversDir,data.name)
+    return res
+  }
   if(!['ping','processing','discard','pauseMusic','mic','micFrames','quality','frames','open','transcribe','rename','start','stop','record','save'].includes(action))
     throw Error('无效操作')
   if(action==='start'||action==='record'||action==='transcribe'){
@@ -181,7 +191,10 @@ async function api(action,data){
       throw Error('模型文件已变化')
     }
   }
-  return engine.call(action,data)
+  const result=await engine.call(action,data)
+  if(action==='rename')migrateCovers(coversDir,data.name,data.new)
+  if(action==='discard')removeCovers(coversDir,data.name)
+  return result
 }
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.ico':'image/x-icon','.png':'image/png'}
 async function handle(req){
@@ -192,6 +205,11 @@ async function handle(req){
       if(req.headers.get('X-Yinyu')!=='1')throw Error('无效请求')
       const data=await req.json()
       return Response.json(await api(url.pathname.slice(5),data),{headers:{'Cache-Control':'no-store'}})
+    }
+    if(url.pathname==='/audio-cover'&&state.ready){
+      const q=url.searchParams
+      const {file,mime}=coverFile(coversDir,q.get('take'),q.get('id'))
+      return streamFile(file,mime,req.headers.get('Range'))
     }
     if(url.pathname==='/audio'&&state.ready){
       const q=url.searchParams

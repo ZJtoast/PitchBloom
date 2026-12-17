@@ -1,7 +1,7 @@
 'use strict'
-const audio=$('audio'), live=()=>$('mode').value==='live', system=()=>live()&&$('source').value==='system'
+const audio=$('audio'), coverAudio=$('coverAudio'), live=()=>$('mode').value==='live', system=()=>live()&&$('source').value==='system'
 const prefs=['theme','octave','tolerance','span','language','speed','quality','takeQuality']
-let stem='0'
+let stem='0', covers=[], activeCoverId='', coverPlayOn=true, coverRecording=false, coverRecorder=null, coverStream=null, coverChunks=[], coverOffset=0, coverStartMs=0, coverLoadedKey=''
 let audioPreview=false,ready=false,desktop=false, library=[], selected=null, song=null, busy=false, recording=false
 let input=null, running=false, cursor=0, liveEnd=0, lastPoll=0, sourceURL=''
 let raw=[],clean=[],compare=[],recordStart=0,worker,recorder,pieces=[],native=false
@@ -64,18 +64,18 @@ function update(){
   el.disabled=busy||!song||!selected?.tracks?.includes(+el.dataset.stem)
   el.setAttribute('aria-pressed',el.dataset.stem===stem)
  }
- $('rec').hidden=!isLive&&!systemReady
+ $('rec').hidden=!isLive?(!desktop||!selected||!!selected.local):false
  $('speed').hidden=isLive
  $('asr').hidden=isLive||!desktop||!selected||!!local||!!selected.plain
- $('mode').disabled=busy||recording
+ $('mode').disabled=busy||recording||coverRecording
  $('source').disabled=busy||recording
  $('quality').hidden=!isLive
  $('takeQuality').hidden=isLive
  $('quality').disabled=$('takeQuality').disabled=busy
  document.querySelector('.tools').classList.toggle('live',isLive)
  $('speed').disabled=busy
- $('rec').disabled=busy
- $('add').disabled=busy||recording
+ $('rec').disabled=busy||(!isLive&&!song)
+ $('add').disabled=busy||recording||coverRecording
  $('go').hidden=isLive
  $('listen').hidden=!ready||!isLive||systemReady||running||busy
  $('go').disabled=busy||(!isLive&&!song)
@@ -90,7 +90,9 @@ function update(){
  put('title',isLive?'实时模式':displayName(selected?.name||'重放模式'))
  put('context',isLive?system()?'系统音乐':$('source').selectedOptions[0].textContent:local?'本机音频':'录音库')
  if(!isLive)button($('go'),audio.paused?'play':'pause',audio.paused?'播放':'暂停')
- button($('rec'),recording?'stop':'record',recording?'停止':systemReady?'内录':'录音')
+ if(isLive)button($('rec'),recording?'stop':'record',recording?'停止':systemReady?'内录':'录音')
+ else button($('rec'),coverRecording?'stop':'record',coverRecording?'停止录跟唱':'录跟唱')
+ renderCovers()
  button($('latest'),running&&follow?'stop':'end',running&&follow?'结束':'回到最新')
  $('latest').hidden=!isLive||(systemReady&&follow)
  $('latest').disabled=busy||recording||!running
@@ -173,6 +175,8 @@ function list(){
      throw e
     }
     if(active){
+     if(coverRecording)await stopCoverRecording(true)
+     covers=[];activeCoverId='';coverLoadedKey='';coverAudio.pause();coverAudio.removeAttribute('src');coverAudio.load()
      if(sourceURL){URL.revokeObjectURL(sourceURL);sourceURL=''}
      selected=song=null
      if(!live()){
@@ -213,6 +217,8 @@ async function playReplay(){
 }
 async function openTake(row){
  document.querySelector('aside').classList.remove('open')
+ if(coverRecording)await stopCoverRecording(true)
+ coverAudio.pause();coverAudio.removeAttribute('src');coverAudio.load();covers=[];activeCoverId='';coverLoadedKey=''
  await endLive()
  $('mode').value='replay'
  audio.pause();selected=row;song=null;compare=[]
@@ -231,6 +237,7 @@ async function openTake(row){
  }
  viewport.load(timeline().notes)
  put('status',row.local?'本机分析':'就绪')
+ await loadCovers(row)
  relayout();update()
  if(!row.local)await playReplay().catch(()=>{})
  if($('compare').value==='on')await enableMic().catch(fail)
@@ -459,9 +466,12 @@ $('go').onclick=()=>{
  }
 }
 $('listen').onclick=()=>task(begin)
-audio.onplay=audio.onpause=audio.onended=update
+audio.onplay=()=>{syncCoverAudio(true);update()}
+audio.onpause=()=>{syncCoverAudio();update()}
+audio.onended=()=>{if(coverRecording)task(()=>stopCoverRecording(false));syncCoverAudio();update()}
 audio.onseeked=()=>{
  if(!live()&&selected&&song)prepareMusic(selected,audio.currentTime)
+ syncCoverAudio(true)
  update()
 }
 audio.onloadedmetadata=()=>{audio.playbackRate=parseFloat($('speed').value);dirty=true}
@@ -495,7 +505,8 @@ modeEl.onclick=e=>{
  modeEl.onchange?.()
 }
 $('mode').onchange=()=>task(async()=>{
- audio.pause();await endLive()
+ if(coverRecording)await stopCoverRecording(false)
+ audio.pause();coverAudio.pause();await endLive()
  if(!live()){
   // Switching views leaves playback paused. Only picking a take starts playback.
   compare=[]
@@ -541,7 +552,152 @@ $('asr').onclick=()=>task(async()=>{
   await refresh();prepareMusic(selected);relayout()
  }finally{put('status','就绪')}
 })
-$('rec').onclick=()=>task(recording?stopRecording:startRecording)
+$('rec').onclick=()=>task(async()=>{
+ if(coverRecording)await stopCoverRecording(false)
+ else if(recording)await stopRecording()
+ else if(!live())await startCoverRecording()
+ else await startRecording()
+})
+function activeCover(){return covers.find(c=>c.id===activeCoverId)||covers[0]||null}
+function renderCovers(){
+ const bar=$('coverBar')
+ if(!bar)return
+ const show=!live()&&!!song&&covers.length>0
+ bar.hidden=!show
+ if(!show)return
+ const cov=activeCover()
+ activeCoverId=cov?.id||''
+ const sel=$('coverSelect')
+ const sig=covers.map(c=>c.id+':'+c.name).join('|')
+ if(sel.dataset.sig!==sig){
+  sel.replaceChildren(...covers.map(c=>new Option(c.name+' ('+clock(c.offset)+' · '+clock(c.duration)+')',c.id)))
+  sel.dataset.sig=sig
+ }
+ sel.value=activeCoverId
+ sel.disabled=busy||coverRecording
+ $('coverPlay').setAttribute('aria-pressed',coverPlayOn)
+ $('coverPlay').disabled=busy||coverRecording
+ $('coverRename').disabled=$('coverDelete').disabled=busy||coverRecording||!cov
+ const key=cov&&selected?selected.name+'::'+cov.id:''
+ if(key&&key!==coverLoadedKey){
+  coverLoadedKey=key
+  coverAudio.src='audio-cover?'+new URLSearchParams({take:selected.name,id:cov.id})
+  coverAudio.playbackRate=parseFloat($('speed').value)
+ }
+}
+async function loadCovers(row){
+ if(!desktop||!row||row.local){covers=[];activeCoverId='';coverLoadedKey='';renderCovers();return}
+ try{
+  covers=await api('covers-list',{take:row.name})
+  if(!covers.some(c=>c.id===activeCoverId))activeCoverId=covers[0]?.id||''
+ }catch{covers=[];activeCoverId=''}
+ coverLoadedKey=''
+ renderCovers()
+}
+function syncCoverAudio(forceSeek=false){
+ const cov=activeCover()
+ if(live()||!song||!coverPlayOn||coverRecording||!cov||audio.paused||!coverAudio.hasAttribute('src')){
+  if(!coverAudio.paused)coverAudio.pause()
+  return
+ }
+ const target=audio.currentTime-(cov.offset||0)
+ if(target<0||(cov.duration>0&&target>cov.duration+0.15)){
+  if(!coverAudio.paused)coverAudio.pause()
+  return
+ }
+ if(coverAudio.playbackRate!==audio.playbackRate)coverAudio.playbackRate=audio.playbackRate
+ if(forceSeek||Math.abs(coverAudio.currentTime-target)>0.18){
+  try{coverAudio.currentTime=Math.max(0,target)}catch{}
+ }
+ if(coverAudio.paused)coverAudio.play().catch(()=>{})
+}
+function blobToBase64(blob){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader()
+  reader.onload=()=>resolve(String(reader.result||'').split(',')[1]||'')
+  reader.onerror=()=>reject(Error('读取录音失败'))
+  reader.readAsDataURL(blob)
+ })
+}
+async function startCoverRecording(){
+ if(!desktop||!selected||!song||selected.local)return
+ coverAudio.pause()
+ coverStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
+ const mime=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/ogg'].find(t=>MediaRecorder.isTypeSupported(t))||''
+ coverChunks=[]
+ coverRecorder=mime?new MediaRecorder(coverStream,{mimeType:mime}):new MediaRecorder(coverStream)
+ coverRecorder.ondataavailable=e=>{if(e.data.size)coverChunks.push(e.data)}
+ if(audio.paused)await playReplay()
+ coverOffset=audio.currentTime
+ coverStartMs=performance.now()
+ coverRecorder.start(400)
+ coverRecording=true
+ put('status','录跟唱 '+clock(0))
+}
+async function stopCoverRecording(discard=false){
+ if(!coverRecording)return
+ coverRecording=false
+ const rec=coverRecorder,stream=coverStream,takeName=selected?.name
+ coverRecorder=null;coverStream=null
+ const blob=await new Promise(resolve=>{
+  if(!rec||rec.state==='inactive')return resolve(null)
+  rec.onstop=()=>resolve(new Blob(coverChunks,{type:rec.mimeType||'audio/webm'}))
+  rec.stop()
+ })
+ stream?.getTracks().forEach(t=>t.stop())
+ if(discard||!blob||!blob.size||!takeName){put('status','就绪');return}
+ put('status','正在保存跟唱…')
+ const duration=Math.max(0.1,(performance.now()-coverStartMs)/1000)
+ const data=await blobToBase64(blob)
+ const res=await api('covers-save',{take:takeName,offset:coverOffset,duration,mime:blob.type||'audio/webm',data})
+ covers=res.items
+ activeCoverId=res.item.id
+ coverPlayOn=true
+ coverLoadedKey=''
+ renderCovers()
+ put('status','就绪')
+ notify('已保存跟唱 · '+res.item.name)
+}
+$('coverPlay').onclick=()=>{
+ coverPlayOn=!coverPlayOn
+ renderCovers()
+ syncCoverAudio(true)
+}
+$('coverSelect').onchange=()=>{
+ activeCoverId=$('coverSelect').value
+ coverLoadedKey=''
+ renderCovers()
+ syncCoverAudio(true)
+}
+$('coverRename').onclick=()=>{
+ const cov=activeCover()
+ if(!cov||busy||coverRecording)return
+ $('newName').value=cov.name;put('nameErr','')
+ $('rename').showModal();$('newName').select()
+ $('rename').querySelector('form').onsubmit=async e=>{
+  e.preventDefault()
+  const name=$('newName').value.trim()
+  if(!name)return put('nameErr','名称不能为空')
+  try{
+   const res=await api('covers-rename',{take:selected.name,id:cov.id,name})
+   covers=res.items
+   $('rename').close()
+   renderCovers()
+  }catch(err){put('nameErr',err.message)}
+ }
+}
+$('coverDelete').onclick=()=>{
+ const cov=activeCover()
+ if(!cov||busy||coverRecording||!confirm('删除跟唱「'+cov.name+'」？'))return
+ task(async()=>{
+  coverAudio.pause();coverAudio.removeAttribute('src');coverAudio.load();coverLoadedKey=''
+  const res=await api('covers-delete',{take:selected.name,id:cov.id})
+  covers=res.items
+  if(!covers.some(c=>c.id===activeCoverId))activeCoverId=covers[0]?.id||''
+  renderCovers()
+  notify('已删除跟唱 · '+cov.name)
+ })
+}
 $('add').onclick=()=>$('file').click()
 $('file').onchange=()=>{
  const f=$('file').files[0];$('file').value=''
@@ -569,7 +725,7 @@ for(const id of prefs){
  el.onchange=()=>{
   localStorage.setItem(id==='quality'&&system()?'yinyu.liveQuality':'yinyu.'+id,el.value)
   if(id==='quality'&&system()&&native)api('quality',{refine:el.value}).catch(fail)
-  if(id==='speed')audio.playbackRate=parseFloat(el.value)
+  if(id==='speed'){audio.playbackRate=parseFloat(el.value);syncCoverAudio()}
   if(id==='theme')style()
   if(id==='takeQuality')relayout()
   update()
@@ -663,6 +819,8 @@ function loop(now){
    if(Math.abs(audio.volume-volume)>.005)audio.volume=volume
  }
  if(recording)put('status','录音 '+clock(Math.max(0,now-recordStart)/1000))
+ if(coverRecording)put('status','录跟唱 '+clock(Math.max(0,now-coverStartMs)/1000))
+ if(!onAir)syncCoverAudio()
  $('seek').max=total||1;$('seek').value=t
  put('elapsed',clock(t));put('duration',clock(total))
  showMusic(t)

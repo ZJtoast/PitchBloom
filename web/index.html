@@ -28,7 +28,14 @@
 <input id="pitchScroll" type="range" min="36" max="96" step="0.25" value="60" aria-label="音轨中心音高" title="上下移动音轨"><div id="hint" hidden></div><button id="listen" hidden data-icon="mic">开启麦克风</button></div>
 <div class="rail" hidden><time id="elapsed">00:00</time><input id="seek" aria-label="播放位置" type="range" step=".01" value="0" min="0" max="1"><time id="duration">00:00</time></div>
 <div id="lyrics" hidden></div>
-<div id="transport"><div class="tools">
+<div id="transport">
+<div id="coverBar" hidden>
+<button type="button" id="coverPlay" aria-pressed="true" title="重放时同时播放选中的跟唱音频">跟唱回放</button>
+<select id="coverSelect" aria-label="选择跟唱音频"></select>
+<button type="button" id="coverRename" data-icon="edit" title="重命名跟唱" aria-label="重命名跟唱"></button>
+<button type="button" id="coverDelete" data-icon="close" title="删除跟唱" aria-label="删除跟唱"></button>
+</div>
+<div class="tools">
 <div id="stems" role="group" aria-label="播放音轨" hidden>
 <button type="button" data-stem="0" aria-pressed="true">原曲</button>
 <button type="button" data-stem="1" aria-pressed="false">纯人声</button>
@@ -70,11 +77,11 @@
 <p>用「每屏时长」或者点 ＋、− 可以调一屏显示几秒。重放时按空格播放或暂停，左右方向键前后跳 3 秒。</p>
 <h3>重放与跟唱</h3>
 <p>在录音库选一条录音点播放。开着「跟唱」时，麦克风唱出来的是蓝色，唱准了会变绿。可以在设置里改「八度匹配」（默认同音或低八度都算准）和「音准容差」。</p>
-<p id="guideStems">分过轨的录音可以在底下切原曲、纯人声和伴奏。录音库里点铅笔改名字，点 × 删除。</p>
+<p id="guideStems">分过轨的录音可以在底下切原曲、纯人声和伴奏。重放时点「录跟唱」可录制多条跟唱音频，随时开关回放、改名或删除。录音库里点铅笔改名字，点 × 删除。</p>
 <h3>歌词与日语空耳</h3>
 <p>内录完成后会自动识词，支持中文、日语、英语和混唱。日语歌可以在字幕条上切换「空耳」或「罗马音」。用「字幕条」和「音轨歌词」两个开关可以分别控制显不显示。</p>
 <button class="primary">返回设置</button></form></dialog>
 <dialog id="rename"><form><h2>录音名称</h2><input id="newName" maxlength="120" required><p id="nameErr"></p><div class="buttons"><button type="button" id="cancel">取消</button><button class="primary">保存</button></div></form></dialog>
-<div role="status" id="toast" hidden></div><audio id="audio" preload="metadata"></audio>
+<div role="status" id="toast" hidden></div><audio id="audio" preload="metadata"></audio><audio id="coverAudio" preload="auto"></audio>
 <script src="pitch.js"></script><script src="motion.js"></script><script src="view.js"></script><script src="music.js"></script><script src="piano.js"></script><script src="app.js"></script>
 </body></html>
