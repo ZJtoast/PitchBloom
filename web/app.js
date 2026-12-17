@@ -1,7 +1,7 @@
 'use strict'
 const audio=$('audio'), coverAudio=$('coverAudio'), live=()=>$('mode').value==='live', system=()=>live()&&$('source').value==='system'
 const prefs=['theme','octave','tolerance','span','language','speed','quality','takeQuality']
-let stem='0', covers=[], activeCoverId='', coverPlayOn=true, coverRecording=false, coverRecorder=null, coverStream=null, coverChunks=[], coverOffset=0, coverStartMs=0, coverLoadedKey=''
+let stem='0', covers=[], activeCoverId='', coverPlayOn=true, coverRecording=false, coverRec=null, coverSegments=[], coverSeg=null, coverStartMs=0, coverLoadedKey=''
 let audioPreview=false,ready=false,desktop=false, library=[], selected=null, song=null, busy=false, recording=false
 let input=null, running=false, cursor=0, liveEnd=0, lastPoll=0, sourceURL=''
 let raw=[],clean=[],compare=[],recordStart=0,worker,recorder,pieces=[],native=false
@@ -456,6 +456,7 @@ function seek(value){
   cursor=Math.max(0,liveEnd-5500,Math.min(liveEnd-1,Math.round(value*100)))
   follow=cursor>=liveEnd-2
  }else if(song){
+  if(coverRecording)cutCoverSegment()
   audio.currentTime=Math.max(0,Math.min(selected.duration,value))
  }
  update()
@@ -467,9 +468,11 @@ $('go').onclick=()=>{
 }
 $('listen').onclick=()=>task(begin)
 audio.onplay=()=>{syncCoverAudio(true);update()}
-audio.onpause=()=>{syncCoverAudio();update()}
+audio.onpause=()=>{if(coverRecording)cutCoverSegment();syncCoverAudio();update()}
+audio.onseeking=()=>{if(coverRecording)cutCoverSegment()}
 audio.onended=()=>{if(coverRecording)task(()=>stopCoverRecording(false));syncCoverAudio();update()}
 audio.onseeked=()=>{
+ if(coverRecording)cutCoverSegment()
  if(!live()&&selected&&song)prepareMusic(selected,audio.currentTime)
  syncCoverAudio(true)
  update()
@@ -619,37 +622,92 @@ function blobToBase64(blob){
   reader.readAsDataURL(blob)
  })
 }
+function cutCoverSegment(){coverSeg=null}
+function buildCoverWav(segments,inRate,outRate=24000){
+ const valid=segments.filter(s=>s.len>0)
+ if(!valid.length)return null
+ const minStart=Math.min(...valid.map(s=>s.start))
+ const maxEnd=Math.max(...valid.map(s=>s.start+s.len/inRate))
+ const totalSamples=Math.max(1,Math.ceil((maxEnd-minStart)*outRate))
+ const pcm=new Int16Array(totalSamples)
+ const ratio=inRate/outRate
+ for(const seg of valid){
+  const flat=new Float32Array(seg.len)
+  let pos=0
+  for(const chunk of seg.chunks){flat.set(chunk,pos);pos+=chunk.length}
+  const dstStart=Math.max(0,Math.round((seg.start-minStart)*outRate))
+  const outLen=Math.floor(seg.len/ratio)
+  for(let i=0;i<outLen&&dstStart+i<totalSamples;i++){
+   const src=i*ratio,idx=Math.floor(src),frac=src-idx
+   const a=flat[idx]||0,b=flat[Math.min(idx+1,seg.len-1)]||a
+   const v=Math.max(-1,Math.min(1,a+(b-a)*frac))
+   pcm[dstStart+i]=v<0?Math.round(v*32768):Math.round(v*32767)
+  }
+ }
+ const buf=new ArrayBuffer(44+pcm.byteLength)
+ const view=new DataView(buf)
+ const writeStr=(off,s)=>{for(let i=0;i<s.length;i++)view.setUint8(off+i,s.charCodeAt(i))}
+ writeStr(0,'RIFF');view.setUint32(4,36+pcm.byteLength,true);writeStr(8,'WAVE')
+ writeStr(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true)
+ view.setUint32(24,outRate,true);view.setUint32(28,outRate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true)
+ writeStr(36,'data');view.setUint32(40,pcm.byteLength,true)
+ new Uint8Array(buf,44).set(new Uint8Array(pcm.buffer))
+ return {blob:new Blob([buf],{type:'audio/wav'}),offset:minStart,duration:totalSamples/outRate}
+}
 async function startCoverRecording(){
  if(!desktop||!selected||!song||selected.local)return
  coverAudio.pause()
- coverStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
- const mime=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/ogg'].find(t=>MediaRecorder.isTypeSupported(t))||''
- coverChunks=[]
- coverRecorder=mime?new MediaRecorder(coverStream,{mimeType:mime}):new MediaRecorder(coverStream)
- coverRecorder.ondataavailable=e=>{if(e.data.size)coverChunks.push(e.data)}
- if(audio.paused)await playReplay()
- coverOffset=audio.currentTime
- coverStartMs=performance.now()
- coverRecorder.start(400)
- coverRecording=true
- put('status','录跟唱 '+clock(0))
+ const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
+ const ac=new AudioContext()
+ try{
+  await ac.resume()
+  await ac.audioWorklet.addModule('capture.js')
+  const node=new AudioWorkletNode(ac,'capture',{channelCount:1,channelCountMode:'explicit'})
+  const src=ac.createMediaStreamSource(stream)
+  coverSegments=[];coverSeg=null
+  const rate=ac.sampleRate
+  node.port.onmessage=({data:block})=>{
+   if(!coverRecording||audio.paused||audio.seeking){coverSeg=null;return}
+   const nowT=audio.currentTime
+   if(coverSeg){
+    const expected=coverSeg.start+coverSeg.len/rate
+    if(Math.abs(nowT-expected)>0.35)coverSeg=null
+   }
+   if(!coverSeg){
+    coverSeg={start:nowT,chunks:[],len:0}
+    coverSegments.push(coverSeg)
+   }
+   coverSeg.chunks.push(block)
+   coverSeg.len+=block.length
+  }
+  src.connect(node)
+  coverRec={ac,stream,node,src,rate}
+  if(audio.paused)await playReplay()
+  coverStartMs=performance.now()
+  coverRecording=true
+  put('status','录跟唱 '+clock(0))
+ }catch(e){
+  stream.getTracks().forEach(t=>t.stop())
+  await ac.close().catch(()=>{})
+  throw e
+ }
 }
 async function stopCoverRecording(discard=false){
  if(!coverRecording)return
  coverRecording=false
- const rec=coverRecorder,stream=coverStream,takeName=selected?.name
- coverRecorder=null;coverStream=null
- const blob=await new Promise(resolve=>{
-  if(!rec||rec.state==='inactive')return resolve(null)
-  rec.onstop=()=>resolve(new Blob(coverChunks,{type:rec.mimeType||'audio/webm'}))
-  rec.stop()
- })
- stream?.getTracks().forEach(t=>t.stop())
- if(discard||!blob||!blob.size||!takeName){put('status','就绪');return}
+ const rec=coverRec,segs=coverSegments,takeName=selected?.name
+ coverRec=null;coverSeg=null;coverSegments=[]
+ if(rec){
+  try{rec.node.port.onmessage=null;rec.src.disconnect();rec.node.disconnect()}catch{}
+  rec.stream.getTracks().forEach(t=>t.stop())
+  await rec.ac.close().catch(()=>{})
+ }
+ if(discard||!rec||!takeName){put('status','就绪');return}
+ const built=buildCoverWav(segs,rec.rate)
+ if(!built){put('status','就绪');notify('未录到有效跟唱片段');return}
  put('status','正在保存跟唱…')
- const duration=Math.max(0.1,(performance.now()-coverStartMs)/1000)
- const data=await blobToBase64(blob)
- const res=await api('covers-save',{take:takeName,offset:coverOffset,duration,mime:blob.type||'audio/webm',data})
+ const data=await blobToBase64(built.blob)
+ const res=await api('covers-save',{take:takeName,offset:built.offset,duration:built.duration,mime:'audio/wav',data})
  covers=res.items
  activeCoverId=res.item.id
  coverPlayOn=true
