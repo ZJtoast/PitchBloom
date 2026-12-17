@@ -13,6 +13,7 @@ import torchaudio
 
 import tones
 import lyrics_asr
+import lyric_timing
 import pitch_refiner
 import vocal_activity as va
 from rmvpe_model import get_shared_rmvpe
@@ -441,9 +442,16 @@ def _build_tracks(session, standard_pitch):
         standard_pitch=standard_pitch)
     refined, info = pitch_refiner.refine_session_notes(
         notes, times, pitches, conf, rms, words, standard_pitch=standard_pitch)
-    session.update(notes=notes, refined_notes=refined, refine_info=info,
-                   lyrics=pitch_refiner.align_words_to_notes(words, notes, pitches),
-                   refined_lyrics=pitch_refiner.align_words_to_notes(words, refined, pitches))
+    # Keep pitch correction and the saved transcription independent of
+    # display repairs, even after reopening or toggling the corrected track.
+    rest_tails = set()
+    timed = lyric_timing.repair_rests(words, notes, pitches, conf, rms, rest_tails=rest_tails)
+    # Only lock explicitly repaired endings. A corrected onset can still
+    # carry a held vowel up to the next untouched syllable.
+    fixed = {i for i, (old, new) in enumerate(zip(words, timed)) if old["end"] != new["end"]}
+    session.update(notes=notes, refined_notes=refined, refine_info=info, rest_tails=sorted(rest_tails),
+                   lyrics=pitch_refiner.align_words_to_notes(timed, notes, pitches, fixed=fixed),
+                   refined_lyrics=pitch_refiner.align_words_to_notes(timed, refined, pitches, fixed=fixed))
 
 
 def _save_analysis(session):
@@ -553,6 +561,11 @@ def load_session(stem, wav_path, npz_path, standard_pitch=440.0):
                        vocal_gaps=tuple(map(tuple, payload.get("vocal_gaps", ()))),
                        sample_rate=int(data["sample_rate"]), channels=int(data["channels"]),
                        duration=float(data["duration"]))
+    # Read legacy lyrics on the original clock, before either view extends
+    # sustained notes. Both views then share the same pronunciation.
+    if "ja" in session["lyrics_lang"].split("+"):
+        session["base_lyrics"] = lyrics_asr.with_japanese_readings(
+            session["base_lyrics"], session["lyrics_lang"])
     for stem_type in ("vocals", "instrumental"):
         path = os.path.splitext(wav_path)[0] + "_" + stem_type + ".wav"
         session[stem_type + "_wav_path"] = path if os.path.exists(path) else None

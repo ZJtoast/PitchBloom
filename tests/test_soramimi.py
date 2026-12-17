@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
@@ -19,6 +20,73 @@ def chunks(words, **kwargs):
     readings = [w.get('soramimi', w['text']) for w in words]
     return [''.join(w['text'] for w in words[i:j])
             for i, j in soramimi.group_ranges(words, readings, **kwargs)]
+
+
+class JapaneseReadings(unittest.TestCase):
+    def test_topic_particle_and_literal_ha(self):
+        import lyrics_asr as asr
+        for text, hint, roman in [
+            ('鳥は春', '托里瓦哈鲁', 'toriwaharu'),
+            ('僕らは', '波库拉瓦', 'bokurawa'),
+            ('母は走る', '哈哈瓦哈西鲁', 'hahawahashiru'),
+            ('葉は', '哈瓦', 'hawa'),
+            ('はなは咲く', '哈那瓦萨库', 'hanawasaku'),
+            ('こんにちは', '扣嗯尼七瓦', 'konnichiwa'),
+            ('ははは', '哈哈哈', 'hahaha'),
+            ('空へ', '搜拉诶', 'sorae'),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(asr.japanese_to_soramimi(text), hint)
+                self.assertEqual(asr.japanese_to_romaji(text), roman)
+
+    def test_verb_stems_and_sung_vowels(self):
+        import lyrics_asr as asr
+        for text, roman in [
+            ('尽きるまで', 'tsukirumade'), ('燃え尽きる', 'moetsukiru'),
+            ('力が尽きた', 'chikaragatsukita'), ('尽くして', 'tsukushite'),
+            ('失くして', 'nakushite'), ('ねえ', 'nee'), ('ああ', 'aa'),
+            ('おはよう', 'ohayou'), ('君ははじめて', 'kimiwahajimete'),
+        ]:
+            with self.subTest(text=text):
+                words = asr._split_cjk_chars(text, 0, 2, True)
+                self.assertEqual(''.join(w['roman'] for w in words), roman)
+                self.assertEqual(asr._word_to_mms_roman(text, 'ja'), roman)
+
+    def test_whisper_token_splits_and_mismatched_spelling(self):
+        import lyrics_asr as asr
+        tokens = [SimpleNamespace(word=t, start=i*.2, end=(i+1)*.2)
+                  for i, t in enumerate('尽きるまで')]
+        for text in ('尽きるまで', 'つきるまで'):
+            seg = SimpleNamespace(words=tokens, text=text, start=0, end=1)
+            words = asr._segment_words(seg, 5, 'ja')
+            self.assertEqual(''.join(w['soramimi'] for w in words), '次基鲁马得')
+            self.assertEqual(''.join(w['roman'] for w in words), 'tsukirumade')
+            self.assertAlmostEqual(words[0]['start'], 5)
+            self.assertAlmostEqual(words[-1]['end'], 6)
+
+    def test_legacy_take_with_other_languages(self):
+        import main
+        words = timed(['鳥', 'は', '春', 'Hello', '尽き', 'る', 'ま', 'で', '春'])
+        for w in words:
+            w.update(lang='ja')
+        words[1].update(roman='ha', soramimi='哈')
+        words[3].update(lang='en')
+        words[4].update(roman='kotogotoki', soramimi='扣托勾托基')
+        words[8].update(lang='zh')
+        before = [dict(w) for w in words]
+        data = dict(lyrics=words, notes=[], refined_lyrics=words, refined_notes=[],
+                    pitches=None, rms_db=None, lyrics_lang='zh+ja+en')
+        for refined in (True, False):
+            payload = main.timeline(data, refined)
+            result = payload['words']
+            self.assertEqual([g[2] for g in payload['groups']], ['托里瓦哈鲁', '次基鲁马得'])
+            self.assertEqual([result[i]['roman'] for i in (1, 4)], ['wa', 'tsuki'])
+            for i in (3, 8):
+                self.assertEqual(result[i], before[i])
+            for w, old in zip(result, before):
+                for key in ('text', 'start', 'end'):
+                    self.assertEqual(w[key], old[key])
+            self.assertEqual(words, before)
 
 
 class SoramimiGroups(unittest.TestCase):

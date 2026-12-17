@@ -9,7 +9,7 @@ from functools import cache
 import numpy as np
 import torch
 import torchaudio
-import pykakasi
+import japanese_reading as ja
 import vocal_activity as va
 from pypinyin import lazy_pinyin, Style
 
@@ -37,7 +37,7 @@ _MMS_MODEL = None
 _MMS_TOKENIZER = None
 _MMS_ALIGNER = None
 _MMS_LOCK = threading.Lock()
-_KAKASI = pykakasi.kakasi()
+
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\u31f0-\u31ff]")
 _PUNCT_RE = re.compile(r"^[\s.,!?;:\"'()\[\]{}，。！？；：、“”‘’（）【】《》—…·\-~]+$")
@@ -81,16 +81,14 @@ def japanese_to_romaji(text):
     """Convert Japanese text (Kanji/Hiragana/Katakana) to Hepburn romaji."""
     if not text:
         return ""
-    items = _KAKASI.convert(text)
-    return "".join(item.get("hepburn", "") for item in items).strip().lower()
+    return ja.romaji(ja.readings((text,))[0])
 
 
 def japanese_to_soramimi(text):
-    """Convert Japanese text (Kanji/Hiragana/Katakana) to Chinese phonetic soramimi."""
-    if not text:
-        return ""
-    items = _KAKASI.convert(text)
-    hira = "".join(item.get("hira", "") for item in items)
+    return _hira_to_soramimi(ja.readings((text,))[0]) if text else ""
+
+
+def _hira_to_soramimi(hira):
     out = []
     i = 0
     n = len(hira)
@@ -108,6 +106,39 @@ def japanese_to_soramimi(text):
         else:
             i += 1
     return "".join(out)
+
+
+def _reading_fields(hira):
+    return dict(kana=hira, soramimi=_hira_to_soramimi(hira),
+                roman=re.sub("[^a-z]", "", ja.romaji(hira)))
+
+
+def with_japanese_readings(words, language, *, force=False):
+    """Refresh old automatic readings without changing the saved take or timings."""
+    result = list(words)
+    i = 0
+    while i < len(words):
+        if words[i].get("lang", language) != "ja":
+            i += 1
+            continue
+        j = i + 1
+        while (j < len(words) and words[j].get("lang", language) == "ja"
+               and words[j]["start"] - words[j-1]["end"] < 0.45):
+            j += 1
+        run = words[i:j]
+        if force or any("kana" not in w for w in run):
+            parts = tuple(w["text"].strip() for w in run)
+            for k, hira in enumerate(ja.readings(parts), i):
+                word = words[k]
+                fields = _reading_fields(hira)
+                # Only migrate generated hints. Preserve custom phonetic text.
+                if not force and word.get("soramimi") and word["soramimi"] != fields["soramimi"]:
+                    old = _hira_to_soramimi(ja.literal(word["text"]))
+                    if word["soramimi"] != old:
+                        fields["soramimi"] = word["soramimi"]
+                result[k] = {**word, **fields}
+        i = j
+    return result
 
 
 def release_speech_models():
@@ -161,47 +192,28 @@ def _split_cjk_chars(text, start, end, is_japanese=False):
             cursor = stop
         return result
 
-    # For Japanese, use pykakasi morphological tokens so kanji compounds like 心臓 (shinzou)
-    # and 一つ (hitotsu) keep their true contextual reading & soramimi instead of wrong standalone readings!
+    # Keep the existing subtitle boundaries. Read the phrase before assigning
+    # durations so the same sounds drive alignment, romaji and soramimi.
     if is_japanese:
-        items = _KAKASI.convert(cleaned)
-        tokens = []
-        for it in items:
-            orig = re.sub(r"[\s,.!?;:'\"()\[\]{}<>，。！？；：、“”‘’（）【】《》—…·~`\-]+", "", it.get("orig", "").strip())
-            if not orig or _PUNCT_RE.fullmatch(orig):
+        parts = []
+        for item in ja.kakasi.convert(cleaned):
+            orig = "".join(ch for ch in item["orig"] if not _PUNCT_RE.fullmatch(ch) and ch not in "<>`")
+            if not orig:
                 continue
-            has_kanji = any("\u4e00" <= c <= "\u9fff" for c in orig)
-            if has_kanji or len(orig) <= 1:
-                hep = re.sub(r"[^a-z]", "", it.get("hepburn", "").lower())
-                hira = it.get("hira", "") or orig
-                tokens.append((orig, japanese_to_soramimi(hira), hep))
+            if any("\u4e00" <= ch <= "\u9fff" for ch in orig):
+                parts.append(orig)
             else:
-                small_kana = set("ゃゅょぁぃぅぇぉっャュョァィゥェォッー")
-                morae = []
-                for ch in orig:
-                    if ch in small_kana and morae:
-                        morae[-1] += ch
-                    else:
-                        morae.append(ch)
-                for m in morae:
-                    hep = re.sub(r"[^a-z]", "", "".join(x.get("hepburn", "") for x in _KAKASI.convert(m)).lower())
-                    tokens.append((m, japanese_to_soramimi(m), hep))
-        if tokens:
-            total_w = sum(max(1, len(t[2]) or len(t[0])) for t in tokens)
-            cur_t = float(start)
-            span = max(0.04, float(end - start))
-            out = []
-            for txt_tok, sora_tok, hep_tok in tokens:
-                dt_tok = span * (max(1, len(hep_tok) or len(txt_tok)) / float(total_w))
-                out.append({
-                    "start": cur_t,
-                    "end": cur_t + dt_tok,
-                    "text": txt_tok,
-                    "soramimi": sora_tok,
-                    "roman": hep_tok,
-                })
-                cur_t += dt_tok
-            return out
+                parts.extend(re.findall(r".[ゃゅょぁぃぅぇぉっャュョァィゥェォッー]*", orig))
+        if parts:
+            tokens = [dict(text=part, **_reading_fields(hira))
+                      for part, hira in zip(parts, ja.readings(tuple(parts)))]
+            weights = [len(t["roman"]) or len(t["text"]) for t in tokens]
+            unit = max(0.04, float(end - start)) / sum(weights)
+            cursor = float(start)
+            for token, weight in zip(tokens, weights):
+                token.update(start=cursor, end=cursor + weight * unit)
+                cursor = token["end"]
+            return tokens
 
     if len(cleaned) > 1 and _CJK_RE.search(cleaned):
         chars = [ch for ch in cleaned if not _PUNCT_RE.match(ch)]
@@ -267,8 +279,7 @@ def _word_to_mms_roman(text, lang):
     if not text:
         return ""
     if lang == "ja":
-        items = _KAKASI.convert(text)
-        raw = "".join(item.get("hepburn", "") for item in items)
+        raw = japanese_to_romaji(text)
     elif lang == "zh" or any("\u4e00" <= ch <= "\u9fff" for ch in text):
         raw = "".join(lazy_pinyin(text, style=Style.NORMAL))
     else:
@@ -346,8 +357,9 @@ def _segment_words(seg, offset, lang):
             chars.append((char, left, left + step))
     if "".join(c[0] for c in chars) != "".join(_text_key(w["text"]) for w in words):
         # Preserve timed tokens if Whisper normalized punctuation or spelling.
-        return [part for tok in tokens for part in _split_cjk_chars(
+        timed = [part for tok in tokens for part in _split_cjk_chars(
             tok.word, offset + tok.start, offset + tok.end, True)]
+        return with_japanese_readings(timed, lang, force=True)
     pos = 0
     for word in words:
         size = len(_text_key(word["text"]))

@@ -72,18 +72,26 @@ function layoutTrack(ctx,dx,dy,size,height){
   recent.push({right,left,y:y-offset})
  }
 }
-function bindLyrics(words,notes){
+function bindLyrics(words,notes,groups=[],restTails=[]){
  trackLabels.clear()
  labelScale=''
- return words.map(({start,end,text})=>{
-  let best=null,overlap=0
+ const boundaries=new Set(groups.flatMap(([a,b])=>[a,b]))
+ const quiet=new Set(restTails)
+ return words.map(({start,end,text},index)=>{
+  let best=null,overlap=0,after=null
   for(let i=Math.max(0,upper(notes,start)-1);i<notes.length&&notes[i].start<end;i++){
    const n=notes[i],length=Math.min(n.end,end)-Math.max(n.start,start)
-   if(length>overlap){overlap=length;best=n}
+   if(length>overlap){overlap=length;best=n;after=notes[i+1]}
   }
   if(best&&text){
    const prev=trackLabels.get(best)||''
-   const space=/[a-z0-9]$/i.test(prev)&&/^[a-z0-9]/i.test(text)?' ':''
+   // A sliver of an occupied tail before a rest is not a new pitch.
+   // Keep short pickups and several genuine syllables on one sustained note.
+   if(prev&&quiet.has(index)&&overlap<.10&&overlap<.24*Math.min(end-start,best.end-best.start)
+      &&end-best.end>=.18&&(!after||after.start-best.end>=.18))return null
+   const phraseGap=boundaries.has(index) ? .12 : .18
+   const separated=prev&&start-words[index-1].end>=phraseGap
+   const space=separated||(/[a-z0-9]$/i.test(prev)&&/^[a-z0-9]/i.test(text))?' ':''
    trackLabels.set(best,prev+space+text)
   }
   return best
@@ -99,7 +107,7 @@ function layoutLyrics(track){
  if(lastStrip===track&&lastWidth===stripWidth&&lastBar===enabled&&lastJaMode===jaMode)return
  lastStrip=track;lastWidth=stripWidth;lastBar=enabled;lastJaMode=jaMode
  const {words=[],groups=[],notes=[]}=track||{}
- const anchors=bindLyrics(words,notes)
+ const anchors=bindLyrics(words,notes,groups,track?.restTails)
  const box=$('lyrics'), strip=document.createElement('div')
  box.hidden=!words.length || !pressed('subtitleBar')
  box.replaceChildren()

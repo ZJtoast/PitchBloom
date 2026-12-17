@@ -3,6 +3,7 @@ const {app,protocol,session,screen,BrowserWindow,dialog,shell,net,Menu}=require(
 const fs=require('node:fs')
 const path=require('node:path')
 const {Engine,install,pythonIn}=require('./engine.cjs')
+const {translationService}=require('./translation.cjs')
 const {locations,scan,verify,download,clearCache}=require('./models.cjs')
 const {audioResponse,streamFile,recording,localTakes,changeLocal,listCovers,saveCover,renameCover,deleteCover,coverFile,migrateCovers,removeCovers}=require('./audio.cjs')
 
@@ -34,6 +35,16 @@ function saveConfig(){
 function launchWorker(){
   return new Engine(home,src,config.models,bundledPython)
 }
+const translation=translationService(
+  ()=>locations(home,config.models),
+  ()=>new Engine(home,src,config.models,bundledPython,'translation.py'),
+  (url,opt)=>net.fetch(url,opt),
+  async mb=>(await dialog.showMessageBox(win,{
+    type:'question',title:'日译中',message:'下载日译中模型（约 '+mb+' MB）？',
+    detail:'下载一次就能离线翻译。歌词和录音只在本机处理。',
+    buttons:['下载','取消'],cancelId:1
+  })).response===0
+)
 
 async function check(){
   state.ready=false
@@ -170,6 +181,7 @@ async function setup(action,data={}){
 async function api(action,data){
   if(action.startsWith('setup-'))return setup(action.slice(6),data)
   if(!state.ready||closing)throw Error('请先安装并校验模型')
+  if(action.startsWith('translation-'))return translation.call(action,data)
   if(action==='covers-list')return listCovers(coversDir,data.take)
   if(action==='covers-save')return saveCover(coversDir,data.take,data)
   if(action==='covers-rename')return renameCover(coversDir,data.take,data.id,data.name)
@@ -254,7 +266,7 @@ async function open(){
       if(engine?.recording)await engine.call('save',{language:await win.webContents.executeJavaScript('document.getElementById("language")?.value||""')})
       abort?.abort()
       win.destroy()
-      await engine?.close()
+      await Promise.all([engine?.close(),translation.close()])
     }catch(error){
       if(!win.isDestroyed())closing=false
       dialog.showErrorBox('PitchBloom',error.message)

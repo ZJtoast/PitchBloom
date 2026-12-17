@@ -210,7 +210,12 @@ function setAudio(pos=0,play=false){
  if(play)audio.play().catch(e=>{if(e.name!=='AbortError')fail(e)})
 }
 function timeline(){return musicTimeline($('takeQuality').value==='off'?song?.raw:song?.final)}
-function relayout(){layoutLyrics(live()?null:timeline());dirty=true}
+function relayout(){
+ const track=live()?null:timeline()
+ layoutLyrics(track)
+ japaneseTranslation.load(track,song?.lang)
+ dirty=true
+}
 async function playReplay(){
  if(desktop)await api('pauseMusic').catch(()=>{})
  await audio.play()
@@ -882,6 +887,7 @@ function loop(now){
  $('seek').max=total||1;$('seek').value=t
  put('elapsed',clock(t));put('duration',clock(total))
  showMusic(t)
+ japaneseTranslation.show(t)
  const currentMic=nativeMic?micPitch:input?.pitch||0
  const aligned=onAir||!audio.paused?compare[Math.round(t*100)]:undefined
  paint({t,base,hz,notes,mic:aligned??currentMic,compare,live:onAir,standalone:onAir&&!system(),micOnly:onAir&&$('source').value==='mic',moving:onAir?running&&follow:!audio.paused})

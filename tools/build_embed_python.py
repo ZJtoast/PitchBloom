@@ -51,7 +51,8 @@ def main():
     run(pip_base + [
         "--no-deps",
         "faster-whisper>=1.1", "pypinyin", "opencc-python-reimplemented==0.1.7",
-        "pykakasi==2.3.0", "budoux==0.10.5", "PyAudioWPatch",
+        "pykakasi==2.3.0", "Janome==0.5.0", "budoux==0.10.5", "PyAudioWPatch",
+        "sentencepiece==0.2.1",
         "winrt-Windows.Media.Control", "winrt-Windows.Foundation", "winrt-runtime",
     ])
     # Install transitive dependencies of faster-whisper/pykakasi without overwriting torch

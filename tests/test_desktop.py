@@ -69,8 +69,10 @@ class Desktop(unittest.TestCase):
             self.assertGreater(words[-2]['start'],3.9)
             timeline=main.timeline(dict(lyrics=words,notes=[],lyrics_lang=languages,pitches=None,rms_db=None),False)
             self.assertEqual(bool(timeline['groups']),lang=='ja')
-            for a,b,_ in timeline['groups']:
+            for a,b,hint,roman in timeline['groups']:
                 self.assertTrue(all(w['lang']=='ja' for w in words[a:b]))
+                self.assertTrue(hint)
+                self.assertTrue(roman)
         for code in ('de','fr','es'):
             with self.assertRaises(ValueError):
                 main.dispatch('ping',{'language':code})

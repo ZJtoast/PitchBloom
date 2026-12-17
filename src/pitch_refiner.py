@@ -544,11 +544,13 @@ def refine_live_notes(raw_notes, standard_pitch=440.0):
     return _refine_phrase_morphology(step1, None, None, scale_set, standard_pitch=standard_pitch)
 
 
-def align_words_to_notes(words, notes, pitches=None):
+def align_words_to_notes(words, notes, pitches=None, *, fixed=()):
     """Extend held syllables locally. Never move a word to fill a missing note."""
     out = [dict(w) for w in words]
     j = 0
     for i, word in enumerate(out):
+        if i in fixed:
+            continue
         start, end = word["start"], word["end"]
         limit = words[i+1]["start"] if i+1 < len(words) else float("inf")
         while j < len(notes) and notes[j]["end"] <= start:

@@ -60,18 +60,12 @@ def timeline(data, refined):
     if 'ja' in data['lyrics_lang'].split('+') and words:
         import soramimi
         import lyrics_asr
-        readings, romans, enriched = [], [], []
-        for word in words:
-            is_ja = word.get('lang', data['lyrics_lang']) == 'ja'
-            sora = (word.get('soramimi') or lyrics_asr.japanese_to_soramimi(word['text'])) if is_ja else ''
-            roman = (word.get('roman') or lyrics_asr.japanese_to_romaji(word['text'])) if is_ja else ''
-            readings.append(sora)
-            romans.append(roman)
-            enriched.append({**word, 'soramimi': sora, 'roman': roman} if is_ja else word)
-        words = enriched
+        words = lyrics_asr.with_japanese_readings(words, data['lyrics_lang'])
+        readings = [w.get('soramimi', '') if w.get('lang', data['lyrics_lang']) == 'ja' else '' for w in words]
+        romans = [w.get('roman', '') for w in words]
         groups = [[i, j, ''.join(readings[i:j]), ' '.join(r for r in romans[i:j] if r)]
                   for i, j in soramimi.group_ranges(words, readings, data['pitches'], data['rms_db'])]
-    return dict(notes=notes, words=words, groups=groups)
+    return dict(notes=notes, words=words, groups=groups, restTails=data.get('rest_tails', []))
 
 
 def dispatch(action, payload):
@@ -83,7 +77,7 @@ def dispatch(action, payload):
     if action=='ping':
         closing=False
         required=('numpy','torch','torchaudio','faster_whisper','pypinyin','opencc',
-                  'pykakasi','budoux','pyaudiowpatch')
+                  'pykakasi','janome','budoux','pyaudiowpatch')
         missing=[name for name in required if importlib.util.find_spec(name) is None]
         return dict(nativeMic=True,background=True,audioPreview=True,windows=sys.platform=='win32',
                     engine=model_file('rmvpe.pt').is_file(),missing=missing)

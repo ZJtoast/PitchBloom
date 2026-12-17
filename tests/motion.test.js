@@ -58,3 +58,28 @@ assert.equal(trackLabels.get(bars[0]),'你好')
 assert.equal(trackLabels.get(bars[1]),'呀')
 bindLyrics([],[])
 assert.equal(trackLabels.size,0)
+
+// Do not glue a stranded word to an occupied tail across a rest.
+const held=sustained(64,0,1),entry=sustained(62,1.45,1.92)
+const line=[{start:0,end:.92,text:'く'},{start:.92,end:1.4,text:'あ'}]
+assert.equal(bindLyrics(line,[held,entry],[],[1])[1],null)
+assert.equal(trackLabels.get(held),'く')
+assert.equal(trackLabels.has(entry),false)
+// Genuine short syllables still belong to the sustained note. A phrase
+// break on one pitch gets a space, without splitting the pitch block.
+assert.equal(bindLyrics(line,[held,entry])[1],held)
+line[1].end=1
+assert.equal(bindLyrics(line,[held,entry])[1],held)
+assert.equal(trackLabels.get(held),'くあ')
+line[0].end=.78
+bindLyrics(line,[held,entry],[[0,1],[1,2]])
+assert.equal(trackLabels.get(held),'く あ')
+bindLyrics([{start:0,end:.5,text:'hold'},{start:.5,end:1,text:'on'}],[held])
+assert.equal(trackLabels.get(held),'hold on')
+// Repaired words on a scoop, sustained note and release keep distinct anchors.
+const glide=sustained(58,1.35,1.45),release=sustained(61,1.95,2.45)
+const result=bindLyrics([line[0],{start:1.35,end:1.92,text:'あ'},
+ {start:1.92,end:2.45,text:'あ'}],[held,glide,entry,release])
+assert.equal(result[0],held)
+assert.equal(result[1],entry)
+assert.equal(result[2],release)

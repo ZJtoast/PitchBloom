@@ -12,9 +12,9 @@ const pythonIn=(home,bundled)=>{
 }
 
 class Engine {
-  constructor(home,src,models,bundled){
+  constructor(home,src,models,bundled,script='main.py'){
     this.home=home
-    this.script=path.join(src,'main.py')
+    this.script=path.join(src,script)
     this.models=models
     this.bundled=bundled
     this.queue=[]
